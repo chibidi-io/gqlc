@@ -126,6 +126,8 @@ func TestParseProcedureBody(t *testing.T) {
 		// <binding variable definition block>, so where its statement block
 		// fails at its first token, what the body has not read yet is as
 		// expected as the statement (bd gqlc-ie2fj.6.36).
+		// A later statement of the block can follow neither AT nor a definition.
+		{name: "a later statement missing", src: "FINISH NEXT", err: `1:12: syntax error: found end of input, expected <statement>`},
 		{name: "a schema, then neither", src: "AT /s = FINISH", err: `1:7: syntax error: found "=", expected <binding variable definition> or <statement>`},
 		{name: "a schema, then a definition's variable alone", src: "AT /s g FINISH", err: `1:7: syntax error: found "g", expected <binding variable definition> or <statement>`},
 		{name: "property without graph", src: "PROPERTY TABLE t = x RETURN 1", err: `1:10: syntax error: found "TABLE", expected GRAPH`},
@@ -1666,7 +1668,9 @@ func TestAtRootSchemaThenDefinition(t *testing.T) {
 		// After / GRAPH read as a schema, the root reading would have taken
 		// GRAPH as a definition's, so its variable is as expected there.
 		{name: "a schema named GRAPH, then = with no definition", src: "AT / GRAPH = g FINISH", err: `1:12: syntax error: found "=", expected <binding variable>, <binding variable definition> or <statement>`},
-		{name: "a schema named GRAPH, then a variable with no initializer", src: "AT / GRAPH g FINISH", err: `1:12: syntax error: found "g", expected <binding variable>, <binding variable definition> or <statement>`},
+		// g is the root reading's variable, which fails later, at FINISH, so the
+		// error does not name <binding variable> for it (review of PR #3307).
+		{name: "a schema named GRAPH, then a variable with no initializer", src: "AT / GRAPH g FINISH", err: `1:12: syntax error: found "g", expected <binding variable definition> or <statement>`},
 		{name: "a schema named TABLE, then neither", src: "AT / TABLE = x FINISH", err: `1:12: syntax error: found "=", expected <binding variable>, <binding variable definition> or <statement>`},
 		{name: "a delimited schema named GRAPH, then neither", src: `AT /"GRAPH" = g FINISH`, err: `1:13: syntax error: found "=", expected <binding variable definition> or <statement>`},
 		{name: "a schema in a directory, then neither", src: "AT /d/GRAPH = g FINISH", err: `1:13: syntax error: found "=", expected <binding variable definition> or <statement>`},

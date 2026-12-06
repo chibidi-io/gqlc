@@ -160,7 +160,7 @@ func (p *parser) parseProcedureBody() (*ast.ProcedureBody, error) {
 		}
 		body.Bindings = bindings
 	}
-	start := p.pos()
+	start := p.tok()
 	block, err := p.parseStatementBlock()
 	if err != nil {
 		if body.Bindings == nil {
@@ -173,16 +173,18 @@ func (p *parser) parseProcedureBody() (*ast.ProcedureBody, error) {
 }
 
 // bodyStartExpected widens err, the failure of a <procedure body>'s statement
-// block that opens at start with no <binding variable definition block> read,
-// when it fails at start because no statement opens there (bd
+// block that opens at the token start with no <binding variable definition
+// block> read, when it fails at start because no statement opens there (bd
 // gqlc-ie2fj.6.36). A definition is as valid there as the statement, and so is
 // an <at schema clause> when at, the one read, is nil. When at is / and then
 // GRAPH or TABLE read as a schema name, the root reading would have taken that
 // word as a definition's (rootThenBindingVariableDefinition), so its
-// <binding variable> is valid there too.
-func bodyStartExpected(err error, start ast.Pos, at *ast.AtSchemaClause) error {
+// <binding variable> is valid there too, and is named unless start is one:
+// then the root reading took start and failed further on, so naming it would
+// call start not a variable (review of PR #3307).
+func bodyStartExpected(err error, start token, at *ast.AtSchemaClause) error {
 	var se *SyntaxError
-	if !errors.As(err, &se) || se.Err != nil || se.Pos != start ||
+	if !errors.As(err, &se) || se.Err != nil || se.Pos != start.pos ||
 		!slices.Equal(se.Expected, []string{production("statement")}) {
 		return err
 	}
@@ -190,7 +192,7 @@ func bodyStartExpected(err error, start ast.Pos, at *ast.AtSchemaClause) error {
 	switch {
 	case at == nil:
 		expected = append(expected, "AT")
-	case rootThenDefinitionWord(at):
+	case rootThenDefinitionWord(at) && !bindingVariableToken(start):
 		expected = append(expected, production("binding variable"))
 	}
 	expected = append(expected, production("binding variable definition"), production("statement"))
