@@ -233,6 +233,12 @@ jobs:
       # a network and a fetching step here would be a flaky red.
       - name: the allocator's own rows
         run: python3 .github/scripts/next-doc-ordinal.py --self-test
+      # The Closes gate's own rows (bd gqlc-vwtun): its declaration reading,
+      # one bead and several, run through the script as the step below runs
+      # it. Unconditional and network-free like the rows above: the rows unset
+      # GITHUB_REPOSITORY, so the mirror-marker lookup never calls `gh`.
+      - name: the Closes gate's own rows
+        run: python3 .github/scripts/check-pr-closes.py --self-test
       # bd gqlc-kip5: the rows for .githooks/bd-prime-guarded, the wrapper the
       # SessionStart and PreCompact hooks in .claude/settings.json run instead of
       # a bare `bd prime`. Until now nothing ran them unattended, so an edit to

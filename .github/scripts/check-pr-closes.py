@@ -1,8 +1,17 @@
 #!/usr/bin/env python3
 """
-Check that a PR body carries 'Closes #N' when its bead has a GH mirror.
+Check that a PR body carries 'Closes #N' for each of its beads that has a GH
+mirror.
 
 Usage: check-pr-closes.py <jsonl_path> <body_file> <branch>
+       check-pr-closes.py --self-test
+
+Every bead the body declares is held to its own mirror, not the first of
+each declaration form (bd gqlc-vwtun): each 'Bead:' line demands the
+'Closes #N' its bead mirrors, and each 'Refs:' line is checked against its
+own bead's number. declared_beads() says how the declarations are read, and
+check_bead() is the per-bead check, which for a body declaring one bead is
+what this file did before.
 
 The body arrives as a file rather than as the workflow event payload
 (bd gqlc-w4al). A payload body is frozen at the moment the event fired, so
@@ -53,7 +62,8 @@ subtracts it.
 Every exit prints. A pass that says nothing is one no reader can tell from
 this gate not having run (bd gqlc-mk7v, bd gqlc-63ao). The suite deleted in
 PR #1595 held that as a property rather than as a habit: its green helper
-required output as well as a zero status. Nothing in this tree checks it now.
+required output as well as a zero status. self_test()'s rows hold it again,
+over their own bodies only -- the exits no row reaches are held by nothing.
 
 This file is approximating another system's markdown parser, so the useful
 question about any disagreement with GitHub is which direction it errs in --
@@ -123,6 +133,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from typing import NoReturn
 
 # 'Bead: gqlc-xyz' anywhere in the body. The value is the whole whitespace-
@@ -140,6 +151,16 @@ from typing import NoReturn
 # gqlc-oh30). Unlike the marker, none of the three is a pass this gate can
 # grant on its own: a 'Bead:' line the export can match ends in the demand
 # for 'Closes #N'. The exception is that skip, which is what oh30 records.
+#
+# Every match is a declaration, not the first (bd gqlc-vwtun), so those
+# consequences now reach a sentence anywhere in the body, below the real
+# 'Bead:' line as well as above it: one that quotes 'Bead: <some id>' as an
+# example is a demand for that bead's 'Closes'. Measured 2026-12-06 over the
+# 300 most recent PRs (#2708-#3313): 7 bodies match for more than one id.
+# Run through this file against master's export that day, with no marker
+# lookups, 6 pass or take the absent-export skip, and 1 is refused -- #2778,
+# whose 'Also-closes: #1816' was meant to close gqlc-mwohz's mirror, which
+# an avowal does not do: GitHub acts only on a closing keyword.
 BEAD_IN_BODY = re.compile(r"(?i)Bead:\s*(\S*gqlc-\S*)")
 # The opt-out marker. Read at the first character of a line, unlike
 # BEAD_IN_BODY, and only over what visible_prose() leaves: an honoured marker
@@ -403,7 +424,22 @@ def mirror_marker_bead(n):
     number, in a repository every contributor can already push to, and it holds
     nothing an author could not have got by writing the right number in the
     first place. It is not a security boundary and must not be cited as one.
+
+    Memoised per number for the life of the process, because a body
+    declaring several beads asks about one number from held_numbers() and
+    again from check_bead() (bd gqlc-vwtun); one run is one PR's state, so
+    an answer cannot go stale inside it.
     """
+    if n not in _MARKER_ANSWERS:
+        _MARKER_ANSWERS[n] = _ask_mirror_marker(n)
+    return _MARKER_ANSWERS[n]
+
+
+_MARKER_ANSWERS = {}
+
+
+def _ask_mirror_marker(n):
+    """mirror_marker_bead()'s lookup, unmemoised."""
     repo = os.environ.get("GITHUB_REPOSITORY")
     if not repo:
         return MARKER_LOOKUP_FAILED
@@ -802,42 +838,136 @@ def prose_only(pr_body, strict=False):
     return "\n".join(out)
 
 
-def declared_bead(pr_body, branch):
-    """Which bead the PR is about, and whether it declares it unresolved.
+def declared_beads(pr_body, branch):
+    """Every bead the PR declares, and for each whether it is left unresolved.
 
-    Returns (bead_id, refs_match). A 'Bead:' line is the resolving
-    declaration and outranks everything; a 'Refs:' line names a bead the PR
-    touches and leaves open; the branch name is the fallback.
+    Returns a list of (bead_id, refs_match): refs_match is None for a bead a
+    'Bead:' line resolves, and the 'Refs:' match for one the PR touches and
+    leaves open. 'Bead:' declarations come first, in body order, then 'Refs:'
+    ones. The branch name is the fallback, and only when the body declares
+    no bead at all: a branch is named once, at cut time, and a body that
+    declares its beads has said more than the branch can.
+
+    Every declaration is read, not the first of each form. Until bd
+    gqlc-vwtun this used one search per form, so a body declaring a second
+    bead had that bead read by nothing: PR #3187's body at ff5a9d94
+    (2026-12-06) wrote 'Bead: gqlc-ie2fj.2.15', a bead mirrored as #3195,
+    below its first 'Bead:' line, carried no 'Closes #3195', and passed.
+    Each declared bead is now held to its own mirror by check_bead().
+
+    The rules that were per body are now per id. One id on a 'Bead:' line
+    and on a 'Refs:' line is refused, wherever in the body each sits. One id
+    on two 'Bead:' lines is one declaration. One id on two 'Refs:' lines is
+    one declaration too, unless the lines name different issue numbers,
+    which is refused: only one of them could be held against the mirror, and
+    reading the first would leave the other line passed unread -- the same
+    hole as this bead's, inside one id.
     """
-    named = BEAD_IN_BODY.search(pr_body)
-    refs = REFS_IN_BODY.search(visible_prose(pr_body))
+    named = list(BEAD_IN_BODY.finditer(pr_body))
+    refs = list(REFS_IN_BODY.finditer(visible_prose(pr_body)))
 
-    for label, m in (("Bead:", named), ("Refs:", refs)):
-        if m and not BEAD_ID.fullmatch(m.group(1)):
+    for label, matches in (("Bead:", named), ("Refs:", refs)):
+        for m in matches:
+            if not BEAD_ID.fullmatch(m.group(1)):
+                refuse(
+                    f"the PR body's '{label}' declaration reads "
+                    f"{m.group(1)!r}, which is not a bead id.",
+                    "Ids look like 'gqlc-w4al' or 'gqlc-h9n.22'. Backticks "
+                    "around",
+                    "the id and a trailing full stop both land here, and an id "
+                    "no",
+                    "bead has leaves this gate with nothing to demand.",
+                    "'Bead:' is read anywhere in the body, so a sentence that",
+                    "writes an id after that word lands here too.",
+                )
+
+    resolving = {}
+    for m in named:
+        resolving.setdefault(m.group(1).lower(), m.group(1))
+    leaving = {}
+    for m in refs:
+        key = m.group(1).lower()
+        if key in resolving:
             refuse(
-                f"the PR body's '{label}' declaration reads {m.group(1)!r}, "
-                "which is not a bead id.",
-                "Ids look like 'gqlc-w4al' or 'gqlc-h9n.22'. Backticks around",
-                "the id and a trailing full stop both land here, and an id no",
-                "bead has leaves this gate with nothing to demand.",
-                "'Bead:' is read anywhere in the body, so a sentence that",
-                "writes an id after that word lands here too.",
+                f"the PR body puts {m.group(1)} on a 'Bead:' line and on a "
+                "'Refs:' line.",
+                "'Bead:' is the bead this PR resolves, 'Refs:' one it leaves "
+                "open,",
+                "so the body asserts both. Keep whichever is true.",
             )
+        if key in leaving:
+            first = HASH_N.search(leaving[key].group(2))
+            again = HASH_N.search(m.group(2))
+            if (first and first.group(1)) != (again and again.group(1)):
+                refuse(
+                    f"the PR body has two 'Refs: {m.group(1)}' lines naming "
+                    "different issues.",
+                    "Each 'Refs:' line is held against the bead's own mirror, "
+                    "and one",
+                    "bead mirrors one issue, so at most one of the two can be "
+                    "right.",
+                    "Keep the line naming the bead's mirror and drop the "
+                    "other.",
+                )
+            continue
+        leaving[key] = m
 
-    if named and refs and named.group(1).lower() == refs.group(1).lower():
-        refuse(
-            f"the PR body puts {named.group(1)} on a 'Bead:' line and on a "
-            "'Refs:' line.",
-            "'Bead:' is the bead this PR resolves, 'Refs:' one it leaves open,",
-            "so the body asserts both. Keep whichever is true.",
-        )
-
-    if named:
-        return named.group(1), None
-    if refs:
-        return refs.group(1), refs
+    declared = [(bead_id, None) for bead_id in resolving.values()]
+    declared += [(m.group(1), m) for m in leaving.values()]
+    if declared:
+        return declared
     in_branch = BEAD_IN_BRANCH.search(branch)
-    return (in_branch.group(1) if in_branch else ""), None
+    return [(in_branch.group(1), None)] if in_branch else []
+
+
+def held_numbers(jsonl_path, pr_body, declared):
+    """{bead_id: issue number} for each 'Bead:' declaration whose mirror is
+    known, by the export or, for a bead the export lacks, by a mirror marker
+    on a number the body closes.
+
+    This is what check_bead() subtracts from a bead's extras: a number
+    another declared bead resolves is held against THAT bead, by its own
+    check, and is not a number with nothing to hold it against (bd
+    gqlc-7i3g's harm). 'Refs:' beads hold nothing here -- their number is
+    declared to stay open, and a body that closes it is refused by that
+    bead's own check_opt_out().
+
+    An epic's number counts as held although its own check is a skip: its
+    declaration names it, and a single-bead epic body is not read for extras
+    at all, so refusing it as an extra only when a second bead is declared
+    beside it would be a rule this file applies nowhere else.
+
+    The marker lookups run only over numbers the export left unaccounted
+    for, under the same cap check_bead()'s own lookup uses. Answers are
+    memoised in mirror_marker_bead(), so check_bead() asking again costs no
+    second call.
+    """
+    held = {}
+    absent = []
+    for bead_id, refs in declared:
+        if refs is not None:
+            continue
+        bead = load_bead(jsonl_path, bead_id)
+        if bead is None:
+            absent.append(bead_id)
+            continue
+        m = ISSUE_N.search(bead.get("external_ref") or "")
+        if m:
+            held[bead_id] = m.group(1)
+    if absent:
+        claimed = [
+            n
+            for n in dict.fromkeys(GH_CLOSES.findall(claimable_prose(pr_body)))
+            if n not in held.values()
+        ]
+        for n in claimed[:MARKER_LOOKUP_CAP]:
+            says = mirror_marker_bead(n)
+            if says is MARKER_LOOKUP_FAILED or not says:
+                continue
+            for bead_id in absent:
+                if bead_id.lower() == says.lower() and bead_id not in held:
+                    held[bead_id] = n
+    return held
 
 
 def opt_out_number(refs, bead_id):
@@ -893,8 +1023,13 @@ def swallowed_numbers(pr_body):
     ]
 
 
-def extra_closes(pr_body, expected_n):
+def extra_closes(pr_body, expected_n, others=frozenset()):
     """Numbers GitHub would close at merge that this PR's bead does not mirror.
+
+    `others` is the numbers the body's other declared beads resolve
+    (held_numbers()), which are held by those beads' own checks and so are
+    not extras of this one. Empty for a body declaring one bead, which is
+    what this function read before bd gqlc-vwtun.
 
     The demand above is a membership test -- is the bead's own number among
     the body's closing keywords -- and a membership test is satisfied by one
@@ -945,7 +1080,11 @@ def extra_closes(pr_body, expected_n):
     """
     seen = dict.fromkeys(GH_CLOSES.findall(claimable_prose(pr_body)))
     avowed = avowed_numbers(visible_prose(pr_body))
-    return [n for n in seen if n != expected_n and n not in avowed]
+    return [
+        n
+        for n in seen
+        if n != expected_n and n not in others and n not in avowed
+    ]
 
 
 def avowed_numbers(body):
@@ -1031,7 +1170,7 @@ def avowal_advice(pr_body, extra):
     )
 
 
-def check_opt_out(pr_body, bead, bead_id, marker_n, expected_n):
+def check_opt_out(pr_body, bead, bead_id, marker_n, expected_n, others):
     """Everything an opt-out has to survive before it is honoured."""
     if marker_n != expected_n:
         refuse(
@@ -1065,17 +1204,17 @@ def check_opt_out(pr_body, bead, bead_id, marker_n, expected_n):
     # prints "no Closes demanded" over a body carrying a keyword GitHub acts
     # on. The check above is the self-contradiction only -- the bead's OWN
     # number -- so before this every other number passed an opt-out unread.
-    extra = extra_closes(pr_body, expected_n)
+    extra = extra_closes(pr_body, expected_n, others)
     if extra:
         refuse(
             f"the PR body leaves {bead_id} open but closes "
             f"#{', #'.join(extra)}.",
-            "An opt-out declares that this PR resolves no bead, so no "
-            "closing",
-            "keyword is demanded of it and none is checked. A keyword for "
-            "another",
-            "issue is still GitHub's to act on at merge, and this gate has",
-            "nothing to hold that number against.",
+            f"An opt-out declares that this PR does not resolve {bead_id}, "
+            "so no",
+            "closing keyword is demanded for it. A keyword for an issue no",
+            "declared bead mirrors is still GitHub's to act on at merge, and "
+            "this",
+            "gate has nothing to hold that number against.",
             "Drop the keyword: if that issue is done, close it by hand; if "
             "it is not,",
             "give it its own bead and PR. Or drop the 'Refs:' line and "
@@ -1095,8 +1234,8 @@ def main():
     jsonl_path, body_file, branch = sys.argv[1], sys.argv[2], sys.argv[3]
     pr_body = read_body(body_file)
 
-    bead_id, refs = declared_bead(pr_body, branch)
-    if not bead_id:
+    declared = declared_beads(pr_body, branch)
+    if not declared:
         # Nothing resolved: no 'Bead:' or 'Refs:' line naming a bead id, and
         # no id in the branch name. This exit used to be sys.exit(0) with no
         # output, so a body with any number of closing lines on a
@@ -1136,6 +1275,40 @@ def main():
         )
         sys.exit(0)
 
+    # One declaration is the case this file was written for, and it takes
+    # no marker lookups beyond the ones check_bead() makes itself: `held`
+    # would only ever describe the bead being checked, which the 'others'
+    # below subtracts back out.
+    held = held_numbers(jsonl_path, pr_body, declared) if len(declared) > 1 else {}
+    declared_ids = {bead_id.lower() for bead_id, _ in declared}
+    # A bead whose demanded line is missing is checked first. Its refusal is
+    # the one that names it; checked in body order, an earlier bead's extras
+    # scan would refuse the later bead's wrong number first, as an extra of
+    # the earlier bead, and the author would learn which bead lacks its line
+    # only one CI round later. Stable, so beads otherwise keep body order.
+    closed = set(CLOSES.findall(claimable_prose(pr_body)))
+    declared.sort(key=lambda d: d[0] not in held or held[d[0]] in closed)
+    for bead_id, refs in declared:
+        others = frozenset(n for b, n in held.items() if b != bead_id)
+        check_bead(jsonl_path, pr_body, branch, bead_id, refs, declared_ids, others)
+    sys.exit(0)
+
+
+def check_bead(jsonl_path, pr_body, branch, bead_id, refs, declared_ids, others):
+    """Hold one declared bead to its own mirror: refuse(), or print a pass
+    and return.
+
+    This is the whole of what main() did for the one bead it used to read,
+    and it is unchanged for a body declaring one bead, where `others` is
+    empty and `declared_ids` is that bead alone. For a body declaring more
+    (bd gqlc-vwtun), main() calls it once per bead, and the two arguments
+    are what keep the beads from reading each other's numbers as their own
+    faults: `others` is the numbers the other 'Bead:' declarations resolve
+    (held_numbers()), subtracted from this bead's extras, from the wrong-
+    number demand and from the numbers its absent-export path reports as
+    unheld; `declared_ids` is what the opt-out's branch-name rule is asked
+    against.
+    """
     # unverified_tail() takes this name at the exit for an export record
     # carrying no external_ref value and at the exit for a mirror that
     # names no issue number, and neither of those calls sits under a
@@ -1143,14 +1316,21 @@ def main():
     # not the callee goes on to use it. So the binding is required rather
     # than defensive. Delete this line and a body declaring its bead with
     # a 'Bead:' line, over a record carrying no external_ref value, raises
-    # UnboundLocalError and exits 1 where it should print and pass; nothing
-    # in this tree checks those exits since the suite's deletion in
-    # PR #1595, so verify that edit by hand. check_opt_out()'s read of it,
+    # UnboundLocalError and exits 1 where it should print and pass. The
+    # self-test row "a bead whose record carries no external_ref passes and
+    # says so" reaches the first of those exits (bd gqlc-vwtun); the second,
+    # a mirror naming no issue number, has no row, so verify an edit to it
+    # by hand. check_opt_out()'s read of it,
     # further down, does sit under such a branch.
     marker_n = None
     if refs is not None:
         in_branch = BEAD_IN_BRANCH.search(branch)
-        if in_branch and in_branch.group(1).lower() != bead_id.lower():
+        # Per declaration set, not per line (bd gqlc-vwtun): the rule is
+        # that an opt-out must not leave the branch's bead unexamined, and a
+        # branch bead the body declares elsewhere is examined by its own
+        # check_bead() call. For a body declaring one bead the set is that
+        # bead, which is the comparison this made before.
+        if in_branch and in_branch.group(1).lower() not in declared_ids:
             refuse(
                 f"the branch is named after {in_branch.group(1)}, but the "
                 f"'Refs:' line declares {bead_id}.",
@@ -1185,7 +1365,15 @@ def main():
         # that where the bead's own number was held; here nothing was held, so
         # every number is equally unexamined and reporting a subset would
         # overstate what this run did.
-        unheld = list(dict.fromkeys(GH_CLOSES.findall(claimable_prose(pr_body))))
+        #
+        # A number another declared bead resolves is not unheld: that bead's
+        # own check holds it (bd gqlc-vwtun). Subtracted here so the warning
+        # below cannot name it as closing unexamined.
+        unheld = [
+            n
+            for n in dict.fromkeys(GH_CLOSES.findall(claimable_prose(pr_body)))
+            if n not in others
+        ]
         if unheld:
             # The export could not supply this bead's number, so ask each
             # number the body claims whether it says it mirrors this bead (bd
@@ -1221,7 +1409,7 @@ def main():
                 # closes (bd gqlc-7i3g) -- and it is the same call the
                 # fresh-export path makes, on the same function, so an extra
                 # is refused here on the terms it is refused there.
-                extra = extra_closes(pr_body, expected_n)
+                extra = extra_closes(pr_body, expected_n, others)
                 if extra:
                     refuse_extras(pr_body, bead_id, expected_n, extra)
                 # The "(ok)" below answers the demand's question, not the
@@ -1247,9 +1435,9 @@ def main():
                         "mirror marker, but the body's spelling is not the "
                         f"demanded 'Closes #{expected_n}' - skipping"
                     )
-                    sys.exit(0)
+                    return
                 print(f"[check-pr-closes] {bead_id} -> Closes #{expected_n} (ok)")
-                sys.exit(0)
+                return
 
             # No marker named this bead. Still a pass, and still for the
             # reason the whole exit exists -- nothing the author writes puts
@@ -1299,7 +1487,7 @@ def main():
                 "merge with no bead holding "
                 + ("it" if len(unheld) == 1 else "them")
             )
-            sys.exit(0)
+            return
 
         # An empty `unheld` does not mean the author claimed nothing. GitHub
         # acts on a closing keyword only outside code, and claimable_prose()
@@ -1360,7 +1548,7 @@ def main():
                 f"skipping; {numbers} {'is' if one else 'are'} written inside "
                 f"code and {'closes' if one else 'close'} nothing at merge"
             )
-            sys.exit(0)
+            return
         # The last absent-bead exit, and until bd gqlc-gxcf7 the only one with
         # no annotation at all. It is the quietest pass this file has -- the
         # bead could not be checked AND the body claims nothing -- so from the
@@ -1375,7 +1563,7 @@ def main():
             "merge, so there is nothing going unheld either."
         )
         print(f"[check-pr-closes] bead {bead_id!r} not in export - skipping")
-        sys.exit(0)
+        return
 
     ext = bead.get("external_ref") or ""
     if not ext:
@@ -1427,14 +1615,14 @@ def main():
             + unverified_tail(refs, bead_id, marker_n)
             + tail_extra
         )
-        sys.exit(0)
+        return
 
     if bead.get("issue_type") == "epic":
         print(
             f"[check-pr-closes] {bead_id} is an epic - skipping "
             "(umbrella must not be closed)"
         )
-        sys.exit(0)
+        return
 
     m = ISSUE_N.search(ext)
     if not m:
@@ -1468,11 +1656,11 @@ def main():
             + unverified_tail(refs, bead_id, marker_n)
             + tail_extra
         )
-        sys.exit(0)
+        return
     expected_n = m.group(1)
 
     if refs is not None:
-        check_opt_out(pr_body, bead, bead_id, marker_n, expected_n)
+        check_opt_out(pr_body, bead, bead_id, marker_n, expected_n, others)
         print(
             f"::warning title=check-pr-closes opt-out::PR declares "
             f"'Refs: {bead_id} #{expected_n}', so issue #{expected_n} stays "
@@ -1483,11 +1671,17 @@ def main():
             f"[check-pr-closes] {bead_id} -> Refs #{expected_n}, "
             "no Closes demanded"
         )
-        sys.exit(0)
+        return
 
     # Scan PR body for Closes/Fixes/Resolves #M
     # Case-insensitive; match the keyword, optional whitespace, #number
-    found = CLOSES.findall(claimable_prose(pr_body))
+    #
+    # Less the numbers other declared beads resolve (bd gqlc-vwtun): each is
+    # held by its own bead's check, so neither satisfies this bead's demand
+    # nor counts as this bead's wrong number. Without the subtraction, a
+    # second bead missing its line would be told it "closes #<first's>"
+    # rather than that its own line is missing.
+    found = [n for n in CLOSES.findall(claimable_prose(pr_body)) if n not in others]
 
     if not found:
         refuse(
@@ -1534,14 +1728,220 @@ def main():
     # The bead's own number is present. That is a membership test, and it is
     # satisfied by one member, so until bd gqlc-7i3g every other closing
     # keyword in the body reached merge unexamined.
-    extra = extra_closes(pr_body, expected_n)
+    extra = extra_closes(pr_body, expected_n, others)
     if extra:
         refuse_extras(pr_body, bead_id, expected_n, extra)
 
     # Correct number present, and it is the only one the body closes
     print(f"[check-pr-closes] {bead_id} -> Closes #{expected_n} (ok)")
-    sys.exit(0)
+    return
+
+
+# The export the self-test rows run against: three ordinary mirrored beads and
+# one the branch-fallback rows name. Numbers are the fixtures' own, chosen so
+# that no two beads share one.
+SELF_TEST_EXPORT = [
+    {"id": "gqlc-aaa", "status": "open", "issue_type": "bug",
+     "external_ref": "https://github.com/o/r/issues/101"},
+    {"id": "gqlc-bbb", "status": "open", "issue_type": "bug",
+     "external_ref": "https://github.com/o/r/issues/102"},
+    {"id": "gqlc-ccc", "status": "open", "issue_type": "task",
+     "external_ref": "https://github.com/o/r/issues/103"},
+    {"id": "gqlc-zzz", "status": "open", "issue_type": "task",
+     "external_ref": "https://github.com/o/r/issues/109"},
+    {"id": "gqlc-epc", "status": "open", "issue_type": "epic",
+     "external_ref": "https://github.com/o/r/issues/110"},
+    {"id": "gqlc-nox", "status": "open", "issue_type": "task"},
+]
+
+# (name, body, branch, wanted exit status, text the output must carry,
+#  text it must not carry). The two texts are what make a row about the
+# refusal it names rather than about any refusal: a red row reached by a
+# different exit is a row vouching for a check nobody ran.
+SELF_TEST_ROWS = [
+    # bd gqlc-vwtun. Each of these passed before it, because only the first
+    # 'Bead:' line and the first 'Refs:' line were read.
+    (
+        "a second mirrored 'Bead:' with no Closes of its own is refused",
+        "Bead: gqlc-aaa\nCloses #101\n\nBead: gqlc-bbb\n",
+        "fix/descriptive", 1,
+        "Bead gqlc-bbb maps to GitHub issue #102", None,
+    ),
+    (
+        "a second 'Bead:' closing the wrong number is refused",
+        "Bead: gqlc-aaa\nCloses #101\nBead: gqlc-bbb\nCloses #103\n",
+        "fix/descriptive", 1,
+        "PR body closes #103 but bead gqlc-bbb maps to #102", None,
+    ),
+    (
+        "a second bead's 'Refs:' line is held to that bead's own mirror",
+        "Bead: gqlc-aaa\nCloses #101\nRefs: gqlc-bbb #103\n",
+        "fix/descriptive", 1,
+        "but gqlc-bbb mirrors #102", None,
+    ),
+    (
+        "one id on a 'Bead:' and a 'Refs:' line is refused past the first",
+        "Bead: gqlc-aaa\nCloses #101\nBead: gqlc-bbb\nCloses #102\n"
+        "Refs: gqlc-bbb #102\n",
+        "fix/descriptive", 1,
+        "puts gqlc-bbb on a 'Bead:' line and on a 'Refs:' line", None,
+    ),
+    (
+        "two 'Refs:' lines for one id naming different numbers are refused",
+        "Bead: gqlc-aaa\nCloses #101\nRefs: gqlc-bbb #102\nRefs: gqlc-bbb #103\n",
+        "fix/descriptive", 1,
+        "two 'Refs: gqlc-bbb' lines naming different issues", None,
+    ),
+    (
+        "two beads each closed pass",
+        "Bead: gqlc-aaa\nCloses #101\nBead: gqlc-bbb\nCloses #102\n",
+        "fix/descriptive", 0,
+        "gqlc-bbb -> Closes #102 (ok)", None,
+    ),
+    (
+        "a 'Bead:' and another bead's 'Refs:' pass together",
+        "Bead: gqlc-aaa\nCloses #101\nRefs: gqlc-bbb #102\n",
+        "fix/gqlc-aaa-x", 0,
+        "gqlc-bbb -> Refs #102, no Closes demanded", None,
+    ),
+    (
+        "an epic declared beside a bead holds its own number",
+        "Bead: gqlc-epc\nBead: gqlc-aaa\nCloses #101\nCloses #110\n",
+        "fix/descriptive", 0,
+        "gqlc-epc is an epic - skipping", None,
+    ),
+    (
+        "a number no declared bead mirrors is still an extra",
+        "Bead: gqlc-aaa\nCloses #101\nBead: gqlc-bbb\nCloses #102\nCloses #500\n",
+        "fix/descriptive", 1,
+        "also closes #500", None,
+    ),
+    (
+        "another declared bead's number is not unheld for a bead the export lacks",
+        "Bead: gqlc-aaa\nCloses #101\nBead: gqlc-new\n",
+        "fix/descriptive", 0,
+        "bead 'gqlc-new' not in export - skipping", "unexamined",
+    ),
+    # The single-bead paths, which the change must leave as they were.
+    (
+        "one bead closed passes",
+        "Bead: gqlc-aaa\nCloses #101\n",
+        "fix/descriptive", 0,
+        "gqlc-aaa -> Closes #101 (ok)", None,
+    ),
+    (
+        "one bead with no Closes is refused",
+        "Bead: gqlc-aaa\n",
+        "fix/descriptive", 1,
+        "PR body is missing 'Closes #101'", None,
+    ),
+    (
+        "one bead and an extra number is refused",
+        "Bead: gqlc-aaa\nCloses #101\nCloses #500\n",
+        "fix/descriptive", 1,
+        "also closes #500", None,
+    ),
+    (
+        "one id on both forms is refused",
+        "Bead: gqlc-aaa\nRefs: gqlc-aaa #101\n",
+        "fix/descriptive", 1,
+        "puts gqlc-aaa on a 'Bead:' line and on a 'Refs:' line", None,
+    ),
+    (
+        "an opt-out excusing a bead other than the branch's is refused",
+        "Refs: gqlc-aaa #101\n",
+        "fix/gqlc-bbb-x", 1,
+        "the branch is named after gqlc-bbb", None,
+    ),
+    (
+        "the branch fallback applies when the body declares no bead",
+        "no declaration here\n",
+        "fix/gqlc-zzz-x", 1,
+        "PR body is missing 'Closes #109'", None,
+    ),
+    (
+        "the branch fallback does not apply when the body declares a bead",
+        "Bead: gqlc-aaa\nCloses #101\n",
+        "fix/gqlc-zzz-x", 0,
+        "gqlc-aaa -> Closes #101 (ok)", "gqlc-zzz",
+    ),
+    (
+        "a bead whose record carries no external_ref passes and says so",
+        "Bead: gqlc-nox\n",
+        "fix/descriptive", 0,
+        "no 'Closes' line was demanded and none was checked", None,
+    ),
+    (
+        "no bead and no closing keyword passes audibly",
+        "docs only\n",
+        "chore/descriptive", 0,
+        "nothing to check", None,
+    ),
+]
+
+
+def self_test():
+    """Run each SELF_TEST_ROWS body through this script as CI runs it.
+
+    Run by `just gates` and by ci.yml's tidy job, because this repository has
+    no Python test runner (bd gqlc-vwtun). The suite PR #1595 deleted was the
+    last thing that exercised this file; these rows are not that suite and
+    cover far less of it -- the declaration-reading paths and the single-bead
+    exits beside them, nothing of prose_only()'s carrier blanking.
+
+    Each row runs the script in a child process, so every exit is the real
+    sys.exit and refuse() is not stubbed. GITHUB_REPOSITORY is removed from
+    the child's environment, which makes mirror_marker_bead() answer
+    MARKER_LOOKUP_FAILED without calling `gh`: no row touches the network.
+    A pass has to print as well as exit 0, the property the deleted suite's
+    green helper held (see the module docstring).
+    """
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_REPOSITORY"}
+    failed = False
+    with tempfile.TemporaryDirectory() as tmp:
+        export = os.path.join(tmp, "issues.jsonl")
+        with open(export, "w", encoding="utf-8") as f:
+            for record in SELF_TEST_EXPORT:
+                f.write(json.dumps(record) + "\n")
+        body_file = os.path.join(tmp, "body.txt")
+        for name, body, branch, want_rc, want_text, not_text in SELF_TEST_ROWS:
+            with open(body_file, "w", encoding="utf-8") as f:
+                f.write(body)
+            r = subprocess.run(
+                [sys.executable, os.path.abspath(__file__), export, body_file, branch],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+                check=False,
+            )
+            out = r.stdout + r.stderr
+            why = []
+            if r.returncode != want_rc:
+                why.append(f"wanted exit {want_rc}, got {r.returncode}")
+            if not r.stdout.strip():
+                why.append("printed nothing on stdout")
+            if want_text not in out:
+                why.append(f"output does not carry {want_text!r}")
+            if not_text is not None and not_text in out:
+                why.append(f"output carries {not_text!r}")
+            if why:
+                failed = True
+                print(f"self-test FAILED: {name}", file=sys.stderr)
+                for line in why:
+                    print(f"  {line}", file=sys.stderr)
+                for line in out.splitlines():
+                    print(f"  | {line}", file=sys.stderr)
+                continue
+            print(f"self-test ok: {name}")
+    if failed:
+        print("self-test: at least one row FAILED", file=sys.stderr)
+        return 1
+    print(f"self-test: all {len(SELF_TEST_ROWS)} rows ok")
+    return 0
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-test"]:
+        sys.exit(self_test())
     main()

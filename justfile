@@ -2867,6 +2867,9 @@ gates:
     # placement as the moved-base rows above: an arm that reds only here lets
     # the break merge.
     run tidy           python3 .github/scripts/next-doc-ordinal.py --self-test
+    # The Closes gate's own rows (bd gqlc-vwtun). Same placement and the same
+    # reason as the two above: ci.yml's tidy job runs the same command.
+    run tidy           python3 .github/scripts/check-pr-closes.py --self-test
     # The rows for .githooks/bd-prime-guarded (bd gqlc-kip5). ci.yml's tidy job
     # runs the same command against a PINNED bd; here it runs against whatever bd
     # this machine deploys, which is the binary the guard actually protects the
