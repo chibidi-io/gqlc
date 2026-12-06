@@ -43,13 +43,20 @@ func (p *parser) atBindingVariableDefinition() bool {
 // reserved. So the root is read when a binding variable definition opens
 // after the solidus and none opens after the word past it.
 //
-// Decision: where both readings parse, the schema name is read, as the path
-// was read before this rule. In AT / PROPERTY GRAPH g = h, the words open a
+// Decision: where both readings parse, the root is read. That happens exactly
+// when the word is PROPERTY or BINDING: AT / PROPERTY GRAPH g = h opens a
 // property graph definition after the root, and also a graph definition after
-// a schema named PROPERTY; gqlc reads the latter. Pinned by
-// TestAtRootSchemaThenDefinition.
+// a schema named PROPERTY, and both end at the same token. A <schema name> is
+// an <identifier>, so the schema reading keeps a spelling of its own, AT
+// /"PROPERTY" GRAPH g = h, which a keyword test never matches; a <binding
+// variable> is a <regular identifier> and has no other spelling, so reading
+// the schema here would leave the root reading with none (review of PR #3300).
+// Pinned by TestAtRootSchemaThenDefinition.
 func (p *parser) rootThenBindingVariableDefinition() bool {
-	return p.atSymbol("/") && p.bindingVariableDefinitionAhead(1) && !p.bindingVariableDefinitionAhead(2)
+	if !p.atSymbol("/") || !p.bindingVariableDefinitionAhead(1) {
+		return false
+	}
+	return p.peekKeyword(1, "PROPERTY") || p.peekKeyword(1, "BINDING") || !p.bindingVariableDefinitionAhead(2)
 }
 
 // bindingVariableDefinitionAhead reports whether a <binding variable
@@ -571,9 +578,7 @@ func (p *parser) parseOptTypedGraphInitializer() (*ast.OptTypedGraphInitializer,
 			return nil, err
 		}
 		if init.Type, err = p.parseGraphReferenceValueType(); err != nil {
-			if init.Typed == nil {
-				err = typeOrInitializer(err, init.Pos, "ANY", "PROPERTY", "GRAPH")
-			}
+			err = typeOrInitializer(err, init.Pos, "ANY", "PROPERTY", "GRAPH")
 			return nil, err
 		}
 	}
@@ -626,9 +631,7 @@ func (p *parser) parseOptTypedBindingTableInitializer() (*ast.OptTypedBindingTab
 			return nil, err
 		}
 		if init.Type, err = p.parseBindingTableReferenceValueType(); err != nil {
-			if init.Typed == nil {
-				err = typeOrInitializer(err, init.Pos, "BINDING", "TABLE")
-			}
+			err = typeOrInitializer(err, init.Pos, "BINDING", "TABLE")
 			return nil, err
 		}
 	}
@@ -679,9 +682,7 @@ func (p *parser) parseOptTypedValueInitializer() (*ast.OptTypedValueInitializer,
 			return nil, err
 		}
 		if init.Type, err = p.parseValueType(); err != nil {
-			if init.Typed == nil {
-				err = typeOrInitializer(err, init.Pos, production("value type"))
-			}
+			err = typeOrInitializer(err, init.Pos, production("value type"))
 			return nil, err
 		}
 	}
@@ -706,9 +707,10 @@ func (p *parser) parseValueInitializer() (*ast.ValueInitializer, error) {
 }
 
 // typeOrInitializer widens err, the failure of the type of an opt typed
-// initializer at start with no <typed> before it, when it fails at start: that
-// token may open the initializer's = or a <typed> as well as the type, whose
-// openers are typeOpeners (bd gqlc-ie2fj.6.30).
+// initializer at start, when it fails at start: that token may open the
+// initializer's = or a <typed> as well as the type, whose openers are
+// typeOpeners (bd gqlc-ie2fj.6.30). A type read after a <typed> starts past
+// start, so its error is left as it is.
 func typeOrInitializer(err error, start ast.Pos, typeOpeners ...string) error {
 	var se *SyntaxError
 	if errors.As(err, &se) && se.Err == nil && se.Pos == start {

@@ -1107,8 +1107,8 @@ func TestParseObjectExpressionPrimary(t *testing.T) {
 // schema clause> ends when a solidus is followed by a word that opens a
 // <binding variable definition> (rootThenBindingVariableDefinition, bd
 // gqlc-ie2fj.5.10): the root alone when only that reading parses, the schema
-// named by the word when only that one does, and the schema, as gqlc decides,
-// when both do.
+// named by the word when only that one does, and the root, as gqlc decides,
+// when both do, the schema then being spelt as a delimited identifier.
 func TestAtRootSchemaThenDefinition(t *testing.T) {
 	testProduction(t, (*parser).parseProcedureBody, []productionCase{
 		{name: "the root, then a graph definition", src: "AT / GRAPH b = g FINISH", want: `
@@ -1215,17 +1215,14 @@ func TestAtRootSchemaThenDefinition(t *testing.T) {
 			        Primary: AmbientLinearQueryAndPrimitiveResult @1:24
 			          Result: FinishStatement @1:24
 		`},
-		{name: "both parse: a schema named PROPERTY, then a graph definition", src: "AT / PROPERTY GRAPH g = h FINISH", want: `
+		{name: "both parse: the root, then a property graph definition", src: "AT / PROPERTY GRAPH g = h FINISH", want: `
 			ProcedureBody @1:1
 			  AtSchema: AtSchemaClause @1:1
-			    Schema: AbsoluteDirectorySchemaReference @1:4
-			      Directory: AbsoluteDirectoryPath @1:4
-			      Schema: Identifier @1:6
-			        Name: "PROPERTY"
-			        Form: regular
-			  Bindings: BindingVariableDefinitionBlock @1:15
+			    Schema: RootSchemaReference @1:4
+			  Bindings: BindingVariableDefinitionBlock @1:6
 			    Definitions: [1]
-			      [0] GraphVariableDefinition @1:15
+			      [0] GraphVariableDefinition @1:6
+			        Property: true
 			        Variable: Identifier @1:21
 			          Name: "g"
 			          Form: regular
@@ -1240,17 +1237,14 @@ func TestAtRootSchemaThenDefinition(t *testing.T) {
 			        Primary: AmbientLinearQueryAndPrimitiveResult @1:27
 			          Result: FinishStatement @1:27
 		`},
-		{name: "both parse: a schema named BINDING, then a table definition", src: "AT / BINDING TABLE t = x FINISH", want: `
+		{name: "both parse: the root, then a binding table definition", src: "AT / BINDING TABLE t = x FINISH", want: `
 			ProcedureBody @1:1
 			  AtSchema: AtSchemaClause @1:1
-			    Schema: AbsoluteDirectorySchemaReference @1:4
-			      Directory: AbsoluteDirectoryPath @1:4
-			      Schema: Identifier @1:6
-			        Name: "BINDING"
-			        Form: regular
-			  Bindings: BindingVariableDefinitionBlock @1:14
+			    Schema: RootSchemaReference @1:4
+			  Bindings: BindingVariableDefinitionBlock @1:6
 			    Definitions: [1]
-			      [0] BindingTableVariableDefinition @1:14
+			      [0] BindingTableVariableDefinition @1:6
+			        Binding: true
 			        Variable: Identifier @1:20
 			          Name: "t"
 			          Form: regular
@@ -1265,7 +1259,57 @@ func TestAtRootSchemaThenDefinition(t *testing.T) {
 			        Primary: AmbientLinearQueryAndPrimitiveResult @1:26
 			          Result: FinishStatement @1:26
 		`},
-		{name: "the root, then a definition without a variable", src: "AT / GRAPH = g FINISH", err: `1:12: syntax error: found "=", expected <statement>`},
+		{name: "a schema named PROPERTY is spelt delimited", src: `AT /"PROPERTY" GRAPH g = h FINISH`, want: `
+			ProcedureBody @1:1
+			  AtSchema: AtSchemaClause @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:4
+			      Directory: AbsoluteDirectoryPath @1:4
+			      Schema: Identifier @1:5
+			        Name: "PROPERTY"
+			        Form: double-quoted
+			  Bindings: BindingVariableDefinitionBlock @1:16
+			    Definitions: [1]
+			      [0] GraphVariableDefinition @1:16
+			        Variable: Identifier @1:22
+			          Name: "g"
+			          Form: regular
+			        Initializer: OptTypedGraphInitializer @1:24
+			          Initializer: GraphInitializer @1:24
+			            Expression: Identifier @1:26
+			              Name: "h"
+			              Form: regular
+			  Statements: StatementBlock @1:28
+			    First: CompositeQueryStatement @1:28
+			      Expression: CompositeQueryExpression @1:28
+			        Primary: AmbientLinearQueryAndPrimitiveResult @1:28
+			          Result: FinishStatement @1:28
+		`},
+		{name: "a schema named BINDING is spelt delimited", src: `AT /"BINDING" TABLE t = x FINISH`, want: `
+			ProcedureBody @1:1
+			  AtSchema: AtSchemaClause @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:4
+			      Directory: AbsoluteDirectoryPath @1:4
+			      Schema: Identifier @1:5
+			        Name: "BINDING"
+			        Form: double-quoted
+			  Bindings: BindingVariableDefinitionBlock @1:15
+			    Definitions: [1]
+			      [0] BindingTableVariableDefinition @1:15
+			        Variable: Identifier @1:21
+			          Name: "t"
+			          Form: regular
+			        Initializer: OptTypedBindingTableInitializer @1:23
+			          Initializer: BindingTableInitializer @1:23
+			            Expression: Identifier @1:25
+			              Name: "x"
+			              Form: regular
+			  Statements: StatementBlock @1:27
+			    First: CompositeQueryStatement @1:27
+			      Expression: CompositeQueryExpression @1:27
+			        Primary: AmbientLinearQueryAndPrimitiveResult @1:27
+			          Result: FinishStatement @1:27
+		`},
+		{name: "a schema named GRAPH, then = with no definition", src: "AT / GRAPH = g FINISH", err: `1:12: syntax error: found "=", expected <statement>`},
 	})
 }
 
