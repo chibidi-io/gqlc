@@ -1,6 +1,6 @@
-# Turns on GitHub auto-merge for Dependabot patch and minor bumps. GitHub then
-# merges only after master's required checks pass; this job merges nothing
-# itself. Majors are left open for a human.
+# Turns on GitHub auto-merge for Dependabot patch and minor bumps, and for
+# majors of the GitHub Actions that PR checks run. GitHub then merges only
+# after master's required checks pass; this job merges nothing itself.
 #
 # A merge made through GITHUB_TOKEN fires no push workflows, so release.yml
 # does not run on it. release-please still picks the commit up on the next
@@ -21,8 +21,28 @@ jobs:
     steps:
       - id: meta
         uses: dependabot/fetch-metadata@v2
-      - if: steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor'
-        env:
+      # A major merges only if every bumped action is one this PR's checks
+      # execute, so a breaking major fails them and auto-merge waits.
+      # upload/download-artifact (fuzz.yml) and the release.yml actions never
+      # run on a PR; their majors, and all Go majors, stay manual.
+      - env:
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
+          DEPS: ${{ steps.meta.outputs.dependency-names }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: |
+          case "$UPDATE_TYPE" in
+            version-update:semver-patch|version-update:semver-minor) ;;
+            *)
+              if [ "$ECOSYSTEM" != github_actions ]; then
+                echo "not auto-merging: $UPDATE_TYPE on $ECOSYSTEM ($DEPS)"; exit 0
+              fi
+              for dep in ${DEPS//,/ }; do
+                case "$dep" in
+                  actions/checkout|actions/cache|dependabot/fetch-metadata) ;;
+                  *) echo "not auto-merging: $dep is not executed by PR checks"; exit 0 ;;
+                esac
+              done ;;
+          esac
+          gh pr merge --auto --squash "$PR_URL"
