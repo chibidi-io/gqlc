@@ -1,0 +1,28 @@
+# Turns on GitHub auto-merge for Dependabot patch and minor bumps. GitHub then
+# merges only after master's required checks pass; this job merges nothing
+# itself. Majors are left open for a human.
+#
+# A merge made through GITHUB_TOKEN fires no push workflows, so release.yml
+# does not run on it. release-please still picks the commit up on the next
+# push to master; the release is deferred, not lost.
+name: dependabot-automerge
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    # PR author, not github.actor: a human re-running the job changes the actor.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@v2
+      - if: steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor'
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge --auto --squash "$PR_URL"
