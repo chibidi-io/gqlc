@@ -274,7 +274,7 @@ jobs:
       # timeout both leave no result file, and the body names what is missing.
       - name: download the per-target results
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: fuzz-result-*
           path: results
