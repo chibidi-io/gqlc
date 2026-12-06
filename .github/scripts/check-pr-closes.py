@@ -896,9 +896,12 @@ def declared_beads(pr_body, branch):
                 "so the body asserts both. Keep whichever is true.",
             )
         if key in leaving:
-            first = HASH_N.search(leaving[key].group(2))
-            again = HASH_N.search(m.group(2))
-            if (first and first.group(1)) != (again and again.group(1)):
+            # A line naming no number is refused as the single-line path
+            # refuses it, rather than as one of two lines naming different
+            # numbers, which it is not (bd gqlc-vwtun.1).
+            first = opt_out_number(leaving[key], leaving[key].group(1))
+            again = opt_out_number(m, m.group(1))
+            if first != again:
                 refuse(
                     f"the PR body has two 'Refs: {m.group(1)}' lines naming "
                     "different issues.",
@@ -932,10 +935,15 @@ def held_numbers(jsonl_path, pr_body, declared):
     declared to stay open, and a body that closes it is refused by that
     bead's own check_opt_out().
 
-    An epic's number counts as held although its own check is a skip: its
-    declaration names it, and a single-bead epic body is not read for extras
-    at all, so refusing it as an extra only when a second bead is declared
-    beside it would be a rule this file applies nowhere else.
+    An epic's number is not held (bd gqlc-vwtun.2). Its own check is a
+    skip -- "umbrella must not be closed" -- and CLAUDE.md's "PR & GitHub
+    issue hygiene" says a child PR must not close an umbrella, so a body
+    closing an epic's mirror beside another bead has that number refused as
+    the other bead's extra, as master refused it before bd gqlc-vwtun. The
+    epic's final PR, which the same rule lets close it, says so with an
+    'Also-closes: #<epic's issue>' line, the avowal extra_closes() honours.
+    A body declaring the epic alone is still not read for extras: that is
+    the single-bead path, and this function is never called for it.
 
     The marker lookups run only over numbers the export left unaccounted
     for, under the same cap check_bead()'s own lookup uses. Answers are
@@ -950,6 +958,8 @@ def held_numbers(jsonl_path, pr_body, declared):
         bead = load_bead(jsonl_path, bead_id)
         if bead is None:
             absent.append(bead_id)
+            continue
+        if bead.get("issue_type") == "epic":
             continue
         m = ISSUE_N.search(bead.get("external_ref") or "")
         if m:
@@ -1280,34 +1290,87 @@ def main():
     # would only ever describe the bead being checked, which the 'others'
     # below subtracts back out.
     held = held_numbers(jsonl_path, pr_body, declared) if len(declared) > 1 else {}
-    declared_ids = {bead_id.lower() for bead_id, _ in declared}
+    # The opt-out's branch-name rule applies only to a body declaring no
+    # 'Bead:' line (bd gqlc-vwtun.1). That was its effective scope on master,
+    # where a 'Bead:' line outranked the 'Refs:' one and the branch went
+    # unread; asked of every body, it refused 'Bead: A / Closes #A / Refs: B
+    # #B' on a branch named after a third bead, which the same body without
+    # its 'Refs:' line passes. A body that declares what it resolves has
+    # said more than its branch name can, which is also why the fallback to
+    # the branch applies only when the body declares nothing.
+    if all(refs is not None for _, refs in declared):
+        branch_rule_ids = {bead_id.lower() for bead_id, _ in declared}
+    else:
+        branch_rule_ids = None
+    # Two or more beads missing their demanded lines are refused together,
+    # before any one bead is checked (bd gqlc-vwtun.1). Checked one at a
+    # time, the first of them reads every closing number no other bead
+    # holds as its own wrong number -- 'Bead: B / Bead: C / Closes #<not
+    # C's>' was refused as B's wrong number when B wrote no line at all and
+    # the stray number sat under C. Which bead a stray number was meant for
+    # cannot be read off the body, so this names every missing line and
+    # every unclaimed number, and attributes none.
+    closed = set(CLOSES.findall(claimable_prose(pr_body)))
+    missing = [
+        (bead_id, held[bead_id])
+        for bead_id, refs in declared
+        if refs is None and bead_id in held and held[bead_id] not in closed
+    ]
+    if len(missing) > 1:
+        stray = [
+            n
+            for n in dict.fromkeys(CLOSES.findall(claimable_prose(pr_body)))
+            if n not in held.values()
+        ]
+        refuse(
+            "PR body is missing "
+            + " and ".join(f"'Closes #{n}'" for _, n in missing),
+            *(f"Bead {b} maps to GitHub issue #{n}." for b, n in missing),
+            *(
+                [
+                    f"The body closes #{', #'.join(stray)}, which no declared "
+                    "bead mirrors."
+                ]
+                if stray
+                else []
+            ),
+            "Add each missing 'Closes #N' to the PR body so the issue closes "
+            "on merge.",
+            "If this PR does not resolve one of these beads, declare that "
+            "with a",
+            "line reading 'Refs: <bead-id> #<issue>' in place of its 'Bead:' "
+            "line,",
+            "starting at that line's first character.",
+            "Editing the body re-runs this check on its own; you do",
+            "not need to push a commit or reopen the PR.",
+        )
     # A bead whose demanded line is missing is checked first. Its refusal is
     # the one that names it; checked in body order, an earlier bead's extras
     # scan would refuse the later bead's wrong number first, as an extra of
     # the earlier bead, and the author would learn which bead lacks its line
     # only one CI round later. Stable, so beads otherwise keep body order.
-    closed = set(CLOSES.findall(claimable_prose(pr_body)))
     declared.sort(key=lambda d: d[0] not in held or held[d[0]] in closed)
     for bead_id, refs in declared:
         others = frozenset(n for b, n in held.items() if b != bead_id)
-        check_bead(jsonl_path, pr_body, branch, bead_id, refs, declared_ids, others)
+        check_bead(jsonl_path, pr_body, branch, bead_id, refs, branch_rule_ids, others)
     sys.exit(0)
 
 
-def check_bead(jsonl_path, pr_body, branch, bead_id, refs, declared_ids, others):
+def check_bead(jsonl_path, pr_body, branch, bead_id, refs, branch_rule_ids, others):
     """Hold one declared bead to its own mirror: refuse(), or print a pass
     and return.
 
     This is the whole of what main() did for the one bead it used to read,
     and it is unchanged for a body declaring one bead, where `others` is
-    empty and `declared_ids` is that bead alone. For a body declaring more
+    empty and `branch_rule_ids` is that bead alone, or None when it is
+    declared on a 'Bead:' line, where the branch rule never fired. For a body declaring more
     (bd gqlc-vwtun), main() calls it once per bead, and the two arguments
     are what keep the beads from reading each other's numbers as their own
     faults: `others` is the numbers the other 'Bead:' declarations resolve
     (held_numbers()), subtracted from this bead's extras, from the wrong-
     number demand and from the numbers its absent-export path reports as
-    unheld; `declared_ids` is what the opt-out's branch-name rule is asked
-    against.
+    unheld; `branch_rule_ids` is what the opt-out's branch-name rule is
+    asked against, and None where main() has switched that rule off.
     """
     # unverified_tail() takes this name at the exit for an export record
     # carrying no external_ref value and at the exit for a mirror that
@@ -1329,8 +1392,14 @@ def check_bead(jsonl_path, pr_body, branch, bead_id, refs, declared_ids, others)
         # that an opt-out must not leave the branch's bead unexamined, and a
         # branch bead the body declares elsewhere is examined by its own
         # check_bead() call. For a body declaring one bead the set is that
-        # bead, which is the comparison this made before.
-        if in_branch and in_branch.group(1).lower() not in declared_ids:
+        # bead, which is the comparison this made before. main() passes None
+        # for a body with a 'Bead:' line, where the rule is off (bd
+        # gqlc-vwtun.1).
+        if (
+            branch_rule_ids is not None
+            and in_branch
+            and in_branch.group(1).lower() not in branch_rule_ids
+        ):
             refuse(
                 f"the branch is named after {in_branch.group(1)}, but the "
                 f"'Refs:' line declares {bead_id}.",
@@ -1804,11 +1873,60 @@ SELF_TEST_ROWS = [
         "fix/gqlc-aaa-x", 0,
         "gqlc-bbb -> Refs #102, no Closes demanded", None,
     ),
+    # bd gqlc-vwtun.2. An umbrella's mirror is not closed by a child PR
+    # (CLAUDE.md, "PR & GitHub issue hygiene"), so declaring the epic beside
+    # a bead does not make its number held; only an avowal does.
     (
-        "an epic declared beside a bead holds its own number",
+        "an epic's mirror closed beside another bead is an extra",
         "Bead: gqlc-epc\nBead: gqlc-aaa\nCloses #101\nCloses #110\n",
+        "fix/descriptive", 1,
+        "also closes #110, which gqlc-aaa does not mirror", None,
+    ),
+    (
+        "an epic's mirror closed beside another bead passes when avowed",
+        "Bead: gqlc-epc\nBead: gqlc-aaa\nCloses #101\nCloses #110\n"
+        "Also-closes: #110\n",
+        "fix/descriptive", 0,
+        "gqlc-aaa -> Closes #101 (ok)", None,
+    ),
+    (
+        "an epic declared beside a bead and not closed passes",
+        "Bead: gqlc-epc\nBead: gqlc-aaa\nCloses #101\n",
         "fix/descriptive", 0,
         "gqlc-epc is an epic - skipping", None,
+    ),
+    # bd gqlc-vwtun.1.
+    (
+        "a 'Refs:' beside a 'Bead:' is not held to an undeclared branch bead",
+        "Bead: gqlc-aaa\nCloses #101\nRefs: gqlc-bbb #102\n",
+        "fix/gqlc-ccc-x", 0,
+        "gqlc-bbb -> Refs #102, no Closes demanded", "branch is named after",
+    ),
+    (
+        "two 'Refs:' lines naming beads other than the branch's are refused",
+        "Refs: gqlc-aaa #101\nRefs: gqlc-bbb #102\n",
+        "fix/gqlc-ccc-x", 1,
+        "the branch is named after gqlc-ccc", None,
+    ),
+    (
+        "two beads lacking their lines are both named, not guessed at",
+        "Bead: gqlc-aaa\nCloses #101\nBead: gqlc-bbb\nBead: gqlc-ccc\n"
+        "Closes #104\n",
+        "fix/descriptive", 1,
+        "Bead gqlc-ccc maps to GitHub issue #103",
+        "but bead gqlc-bbb maps to #102",
+    ),
+    (
+        "a bare second 'Refs:' line is refused as naming no issue",
+        "Bead: gqlc-aaa\nCloses #101\nRefs: gqlc-bbb #102\nRefs: gqlc-bbb\n",
+        "fix/descriptive", 1,
+        "the 'Refs: gqlc-bbb' line names no issue number", "different issues",
+    ),
+    (
+        "a bare first 'Refs:' line is refused as naming no issue",
+        "Bead: gqlc-aaa\nCloses #101\nRefs: gqlc-bbb\nRefs: gqlc-bbb #102\n",
+        "fix/descriptive", 1,
+        "the 'Refs: gqlc-bbb' line names no issue number", "different issues",
     ),
     (
         "a number no declared bead mirrors is still an extra",
