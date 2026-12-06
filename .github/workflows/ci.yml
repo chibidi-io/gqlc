@@ -74,7 +74,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
       - uses: ./.github/actions/setup-just
       - uses: ./.github/actions/setup-golangci
@@ -149,7 +149,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Fresh-checkout mtimes are part of Go's test-cache key, so without this
       # stamp no testdata-reading package ever replays `(cached)` here, however
       # warm ~/.cache/go-build is. Mechanism and probes: the script's docstring.
@@ -184,7 +184,7 @@ jobs:
       # the fetched pack, gitRefContaining answers "", and the veto never
       # fires. Scoped to this job's checkout alone: no other job reads
       # history, so no other checkout is deepened.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-go
@@ -429,7 +429,7 @@ jobs:
   codegen-fence:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
       - uses: ./.github/actions/setup-just
       # test-codegen-fence depends on ensure-golangci, so this job downloads the
@@ -445,7 +445,7 @@ jobs:
   actionlint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
       - uses: ./.github/actions/setup-just
       # actionlint grades a `run:` block only by handing it to shellcheck, so

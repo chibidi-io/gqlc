@@ -60,7 +60,7 @@ jobs:
   bd-updated-at:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # No checkout of bd's source and no `go install`: the release tarball is
       # a download and an untar, which is what keeps this cheap enough to be
@@ -183,7 +183,7 @@ jobs:
   bd-write-contract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: install the latest released bd
         env:

@@ -56,7 +56,7 @@ jobs:
   live-smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
         with:
           cache-key-suffix: -${{ hashFiles('test/data/codegen/go.sum') }}
@@ -91,7 +91,7 @@ jobs:
       || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
         with:
           cache-key-suffix: -${{ hashFiles('test/data/codegen/go.sum') }}

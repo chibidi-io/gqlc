@@ -41,7 +41,7 @@ jobs:
   ordinal-recheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Before any PR is examined, and cheap enough to pay for on every master
       # push. This is the LATE copy: ci.yml's tidy job runs the same rows on
       # every PR, which is where a break is still stoppable. Kept here as well
