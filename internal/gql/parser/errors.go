@@ -58,6 +58,15 @@ func orList(items []string) string {
 // function for it has been written. It keeps an unwritten construct apart from
 // malformed input while the parser grows (ADR 0052 decision 1).
 //
+// Measured 2026-12-06, at the commit that closed epic gqlc-ie2fj: every ISO
+// production is implemented and this package builds an ErrUnimplemented
+// nowhere, so no parse returns one. The type stays because ADR 0052 decision 1
+// names it (bd gqlc-ie2fj.11). Its one remaining role is the production gate's
+// (gate_test.go): a source file that builds one naming a production makes that
+// production count as absent, which is how a production added by a later
+// revision of ISO would be stubbed until written. A source file that builds one
+// again falsifies the first sentence of this paragraph.
+//
 // Production is the ISO name exactly as the BNF spells it, without angle
 // brackets: "create graph statement".
 type ErrUnimplemented struct {

@@ -35,19 +35,25 @@ func TestResultViolationChecksTheErrorPosition(t *testing.T) {
 		{name: "before the start", src: "ab", pos: gqlast.Pos{Offset: -1, Line: 1, Column: 1}, want: "outside"},
 	}
 	for _, c := range cases {
-		for class, err := range map[string]error{
-			"SyntaxError":      &parser.SyntaxError{Pos: c.pos, Found: `"x"`, Err: errors.New("a fabricated error")},
-			"ErrUnimplemented": parser.ErrUnimplemented{Production: "a fabricated production", Pos: c.pos},
-		} {
-			t.Run(c.name+"/"+class, func(t *testing.T) {
-				msg := resultViolation(c.src, outcome{err: err})
-				switch {
-				case c.want == "" && msg != "":
-					t.Fatalf("a right position was reported: %s", msg)
-				case c.want != "" && !strings.Contains(msg, c.want):
-					t.Fatalf("got violation %q, want one containing %q", msg, c.want)
-				}
-			})
-		}
+		t.Run(c.name, func(t *testing.T) {
+			err := &parser.SyntaxError{Pos: c.pos, Found: `"x"`, Err: errors.New("a fabricated error")}
+			msg := resultViolation(c.src, outcome{err: err})
+			switch {
+			case c.want == "" && msg != "":
+				t.Fatalf("a right position was reported: %s", msg)
+			case c.want != "" && !strings.Contains(msg, c.want):
+				t.Fatalf("got violation %q, want one containing %q", msg, c.want)
+			}
+		})
+	}
+}
+
+// With every production implemented, an ErrUnimplemented is not a class
+// ParseProgram may return, even at a right position (bd gqlc-ie2fj.11).
+func TestResultViolationRefusesAnErrUnimplemented(t *testing.T) {
+	err := parser.ErrUnimplemented{Production: "a fabricated production", Pos: gqlast.Pos{Offset: 0, Line: 1, Column: 1}}
+	msg := resultViolation("x", outcome{err: err})
+	if !strings.Contains(msg, "property error class") {
+		t.Fatalf("got violation %q, want the error class property", msg)
 	}
 }

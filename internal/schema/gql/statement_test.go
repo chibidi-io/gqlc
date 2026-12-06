@@ -54,7 +54,6 @@ func TestStatementRefusals(t *testing.T) {
 	} {
 		t.Run(tc.src, func(t *testing.T) {
 			_, err := gql.New().Parse(strings.NewReader(tc.src))
-			skipPending(t, err)
 			requireOutcome(t, err, tc.wants)
 			require.Contains(t, err.Error(), tc.near)
 		})
@@ -98,7 +97,6 @@ func TestExpressionFreeNeighbours(t *testing.T) {
 	} {
 		t.Run(src, func(t *testing.T) {
 			got, err := gql.New().Parse(strings.NewReader(src))
-			skipPending(t, err)
 			require.NoError(t, err)
 			require.Equal(t, want, got)
 		})

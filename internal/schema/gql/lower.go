@@ -57,9 +57,10 @@ func parse(r io.Reader) (rawSchema, error) {
 // it (syntax error at line:column, the column counted from 0), so a caller
 // reading the message sees the shape it always has.
 //
-// ErrUnimplemented passes through unwrapped: it says the parser has not
-// written a production yet, which is neither a syntax error nor a refusal, and
-// the differential test tells it apart with errors.As.
+// Any other error passes through unwrapped. That includes an
+// ErrUnimplemented, which says the parser has not written a production yet:
+// neither a syntax error nor a refusal. As of 2026-12-06 the parser builds one
+// nowhere (bd gqlc-ie2fj.11).
 func parserError(err error) error {
 	var syn *isoparser.SyntaxError
 	if !errors.As(err, &syn) {

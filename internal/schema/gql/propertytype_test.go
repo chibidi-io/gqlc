@@ -20,7 +20,6 @@ func parseFirstProperty(t *testing.T, valueType string) (schema.Property, error)
 	t.Helper()
 	src := "CREATE PROPERTY GRAPH TYPE T AS { (:A { p :: " + valueType + " }) }"
 	s, err := gql.New().Parse(strings.NewReader(src))
-	skipPending(t, err)
 	if err != nil {
 		require.False(t, isSyntaxError(err), "fixture must parse; %q is not grammar-valid: %v", valueType, err)
 		return schema.Property{}, err

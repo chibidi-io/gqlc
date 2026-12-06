@@ -71,7 +71,7 @@ var committedCorpora = []string{
 // (ADR 0052, Testing 5). Beyond not panicking, within fuzzLimit, ParseProgram
 // must: allocate no more than allocPerByte bytes per input byte plus
 // allocSlack; return a nil program with any error; fail only with a
-// *SyntaxError or an ErrUnimplemented, at a position inside the source whose
+// *SyntaxError, at a position inside the source whose
 // line and column are what its offset is there (lineColAt); on
 // success return a program ast.Dump can print; give the same result twice; and
 // keep its result when its bounds are doubled, or fail no earlier
@@ -218,7 +218,7 @@ func resultViolation(src string, o outcome) string {
 	}
 	pos, ok := errorPos(o.err)
 	if !ok {
-		return fmt.Sprintf("property error class: %q (%T) is neither a *SyntaxError nor an ErrUnimplemented", o.err, o.err)
+		return fmt.Sprintf("property error class: %q (%T) is not a *SyntaxError", o.err, o.err)
 	}
 	if pos.Offset < 0 || pos.Offset > len(src) || pos.Line < 1 || pos.Column < 1 {
 		return fmt.Sprintf("property error position: %q is at offset %d, line %d, column %d, outside a %d-byte source",
@@ -288,16 +288,14 @@ func boundsViolation(def, wide outcome) string {
 	return ""
 }
 
-// errorPos returns where err says the parse stopped, when err is one of the
-// two classes ParseProgram may return.
+// errorPos returns where err says the parse stopped, when err is the one class
+// ParseProgram may return. An ErrUnimplemented is not admitted: every
+// production is implemented, so reaching one is a production gone missing (bd
+// gqlc-ie2fj.11).
 func errorPos(err error) (gqlast.Pos, bool) {
 	var se *parser.SyntaxError
 	if errors.As(err, &se) {
 		return se.Pos, true
-	}
-	var u parser.ErrUnimplemented
-	if errors.As(err, &u) {
-		return u.Pos, true
 	}
 	return gqlast.Pos{}, false
 }

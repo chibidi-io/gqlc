@@ -72,7 +72,6 @@ func TestPathRunBound(t *testing.T) {
 		})
 		t.Run(c.name+"/past the limit", func(t *testing.T) {
 			s, err := gql.New().Parse(strings.NewReader(c.src(gql.MaxPathRun + 1)))
-			skipPending(t, err)
 			if c.notAPath {
 				require.NotErrorIs(t, err, gql.ErrPathTooLong)
 				return

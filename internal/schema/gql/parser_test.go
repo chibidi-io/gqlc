@@ -1075,7 +1075,6 @@ func (s *ParserSuite) TestInvalid() {
 			s.Require().True(ok, "unmapped invalid fixture")
 
 			got, parseErr := s.parseFixture(path)
-			skipPending(s.T(), parseErr)
 			s.Require().Error(parseErr)
 			s.Equal(schema.Schema{}, got, "model must be the zero value on error")
 			if wantErr != nil {
