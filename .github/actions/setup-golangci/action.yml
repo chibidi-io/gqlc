@@ -106,7 +106,7 @@ runs:
         echo "pin ${PIN} -> ${want_path}"
 
     - name: restore golangci-lint binary from cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: .bin/golangci-lint
         key: golangci-bin-${{ runner.os }}-${{ steps.pin.outputs.version }}
