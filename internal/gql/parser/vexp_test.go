@@ -1677,16 +1677,20 @@ func TestParseCastTarget(t *testing.T) {
 // nesting with descend, give it back whatever their parse ends in: the first
 // three succeed, and the last fails at the end of input after ELSE.
 func TestVEXPGivesDepthBack(t *testing.T) {
-	for _, src := range []string{
-		"CASE $a WHEN $b THEN $c END",
-		"CASE WHEN $a THEN $b END",
-		"LET x = 1 IN x END",
-		"CASE $a WHEN $b THEN $c ELSE",
+	for _, c := range []struct{ src, err string }{
+		{"CASE $a WHEN $b THEN $c END", ""},
+		{"CASE WHEN $a THEN $b END", ""},
+		{"LET x = 1 IN x END", ""},
+		{"CASE $a WHEN $b THEN $c ELSE", "1:29: syntax error: found end of input, expected <value expression primary>"},
 	} {
-		p, err := newParser([]byte(src), nil)
+		p, err := newParser([]byte(c.src), nil)
 		mustNoError(t, err)
 		_, err = p.parseValueExpression()
-		t.Logf("%q: %v", src, err)
-		mustEqual(t, 0, p.depth, "%q", src)
+		if c.err == "" {
+			mustNoError(t, err, "%q", c.src)
+		} else {
+			mustErrorText(t, err, c.err, "%q", c.src)
+		}
+		mustEqual(t, 0, p.depth, "%q", c.src)
 	}
 }
