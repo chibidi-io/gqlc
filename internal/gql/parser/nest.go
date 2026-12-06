@@ -15,17 +15,8 @@ import (
 // STMT and VCON call it.
 func (p *parser) parseNestedGraphTypeSpecification() (*ast.NestedGraphTypeSpecification, error) {
 	pos := p.pos()
-	if err := p.openBracket("{"); err != nil {
-		return nil, err
-	}
-	body, err := p.parseGraphTypeSpecificationBody()
+	body, err := commaListIn(p, "{", "}", false, p.parseGraphTypeSpecificationBody)
 	if err != nil {
-		return nil, err
-	}
-	if !p.atSymbol("}") {
-		return nil, p.unexpected(quoteSymbol(","), quoteSymbol("}"))
-	}
-	if err := p.closeBracket("}"); err != nil {
 		return nil, err
 	}
 	return &ast.NestedGraphTypeSpecification{Pos: pos, Body: body}, nil

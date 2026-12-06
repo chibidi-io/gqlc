@@ -365,17 +365,8 @@ func (p *parser) parsePathValueConstructorByEnumeration() (*ast.PathValueConstru
 	if _, err := p.expectKeyword("PATH"); err != nil {
 		return nil, err
 	}
-	if err := p.openBracket("["); err != nil {
-		return nil, err
-	}
-	list, err := p.parsePathElementList()
+	list, err := commaListIn(p, "[", "]", false, p.parsePathElementList)
 	if err != nil {
-		return nil, err
-	}
-	if !p.atSymbol("]") {
-		return nil, p.unexpected(quoteSymbol(","), quoteSymbol("]"))
-	}
-	if err := p.closeBracket("]"); err != nil {
 		return nil, err
 	}
 	return &ast.PathValueConstructorByEnumeration{Pos: pos, Elements: list}, nil
@@ -643,33 +634,10 @@ func (p *parser) parseListValueConstructorByEnumeration() (*ast.ListValueConstru
 			return nil, err
 		}
 	}
-	if c.Elements, err = p.bracketedListElementList(); err != nil {
+	if c.Elements, err = commaListIn(p, "[", "]", true, p.parseListElementList); err != nil {
 		return nil, err
 	}
 	return c, nil
-}
-
-// bracketedListElementList reads an optional <list element list> between
-// brackets, and returns nil for none. After an element "," is as valid as the
-// closing bracket (bd gqlc-ie2fj.6.31.1).
-func (p *parser) bracketedListElementList() (*ast.ListElementList, error) {
-	if err := p.openBracket("["); err != nil {
-		return nil, err
-	}
-	var list *ast.ListElementList
-	if !p.atSymbol("]") {
-		var err error
-		if list, err = p.parseListElementList(); err != nil {
-			return nil, err
-		}
-		if !p.atSymbol("]") {
-			return nil, p.unexpected(quoteSymbol(","), quoteSymbol("]"))
-		}
-	}
-	if err := p.closeBracket("]"); err != nil {
-		return nil, err
-	}
-	return list, nil
 }
 
 // parseListElementList parses a <list element list>: list elements separated
@@ -711,19 +679,8 @@ func (p *parser) parseRecordConstructor() (*ast.RecordConstructor, error) {
 // list between braces.
 func (p *parser) parseFieldsSpecification() (*ast.FieldsSpecification, error) {
 	s := &ast.FieldsSpecification{Pos: p.pos()}
-	if err := p.openBracket("{"); err != nil {
-		return nil, err
-	}
-	if !p.atSymbol("}") {
-		var err error
-		if s.Fields, err = p.parseFieldList(); err != nil {
-			return nil, err
-		}
-		if !p.atSymbol("}") {
-			return nil, p.unexpected(quoteSymbol(","), quoteSymbol("}"))
-		}
-	}
-	if err := p.closeBracket("}"); err != nil {
+	var err error
+	if s.Fields, err = commaListIn(p, "{", "}", true, p.parseFieldList); err != nil {
 		return nil, err
 	}
 	return s, nil

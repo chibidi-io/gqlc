@@ -498,19 +498,8 @@ func (p *parser) parseInlineProcedureCall() (*ast.InlineProcedureCall, error) {
 // around an optional binding variable reference list.
 func (p *parser) parseVariableScopeClause() (*ast.VariableScopeClause, error) {
 	clause := &ast.VariableScopeClause{Pos: p.pos()}
-	if err := p.openBracket("("); err != nil {
-		return nil, err
-	}
-	if !p.atSymbol(")") {
-		var err error
-		if clause.Variables, err = p.parseBindingVariableReferenceList(); err != nil {
-			return nil, err
-		}
-		if !p.atSymbol(")") {
-			return nil, p.unexpected(quoteSymbol(","), quoteSymbol(")"))
-		}
-	}
-	if err := p.closeBracket(")"); err != nil {
+	var err error
+	if clause.Variables, err = commaListIn(p, "(", ")", true, p.parseBindingVariableReferenceList); err != nil {
 		return nil, err
 	}
 	return clause, nil

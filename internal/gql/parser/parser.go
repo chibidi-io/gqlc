@@ -187,6 +187,32 @@ func (p *parser) closeBracket(sym string) error {
 	return nil
 }
 
+// commaListIn reads, between the brackets opening and closing, the
+// comma-separated list that list parses. When optional, the brackets may hold
+// nothing, and the result is then L's zero value. After the list's last
+// element "," is as valid as closing, so a token that is neither is refused
+// expecting both (bd gqlc-ie2fj.6.31.1).
+func commaListIn[L any](p *parser, opening, closing string, optional bool, list func() (L, error)) (L, error) {
+	var zero L
+	if err := p.openBracket(opening); err != nil {
+		return zero, err
+	}
+	l := zero
+	if !optional || !p.atSymbol(closing) {
+		var err error
+		if l, err = list(); err != nil {
+			return zero, err
+		}
+		if !p.atSymbol(closing) {
+			return zero, p.unexpected(quoteSymbol(","), quoteSymbol(closing))
+		}
+	}
+	if err := p.closeBracket(closing); err != nil {
+		return zero, err
+	}
+	return l, nil
+}
+
 // descend counts one level of nesting at t, for recursion the grammar opens
 // without a bracket, and fails with ErrTooDeep at t past MaxDepth. ascend
 // gives the level back.

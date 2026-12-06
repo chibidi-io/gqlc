@@ -957,17 +957,8 @@ func (p *parser) parseElementPatternWhereClause() (*ast.ElementPatternWhereClaus
 // specification>. Area DML calls it.
 func (p *parser) parseElementPropertySpecification() (*ast.ElementPropertySpecification, error) {
 	pos := p.pos()
-	if err := p.openBracket("{"); err != nil {
-		return nil, err
-	}
-	pairs, err := p.parsePropertyKeyValuePairList()
+	pairs, err := commaListIn(p, "{", "}", false, p.parsePropertyKeyValuePairList)
 	if err != nil {
-		return nil, err
-	}
-	if !p.atSymbol("}") {
-		return nil, p.unexpected(quoteSymbol(","), quoteSymbol("}"))
-	}
-	if err := p.closeBracket("}"); err != nil {
 		return nil, err
 	}
 	return &ast.ElementPropertySpecification{Pos: pos, Pairs: pairs}, nil
