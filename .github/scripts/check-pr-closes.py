@@ -1917,6 +1917,16 @@ SELF_TEST_ROWS = [
         "but bead gqlc-bbb maps to #102",
     ),
     (
+        # bd gqlc-vwtun.1.1. The stray-number clause exactly: a bead's own
+        # number listed beside the stray one ('#101, #104') or the clause
+        # missing both leave this sentence absent.
+        "the combined refusal names only numbers no declared bead mirrors",
+        "Bead: gqlc-aaa\nCloses #101\nBead: gqlc-bbb\nBead: gqlc-ccc\n"
+        "Closes #104\n",
+        "fix/descriptive", 1,
+        "The body closes #104, which no declared bead mirrors.", None,
+    ),
+    (
         "a bare second 'Refs:' line is refused as naming no issue",
         "Bead: gqlc-aaa\nCloses #101\nRefs: gqlc-bbb #102\nRefs: gqlc-bbb\n",
         "fix/descriptive", 1,
