@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/chibidi-io/gqlc/internal/fuzzkit"
-	isoparser "github.com/chibidi-io/gqlc/internal/gql/parser"
 	"github.com/chibidi-io/gqlc/internal/graph"
 	"github.com/chibidi-io/gqlc/internal/schema"
 	"github.com/chibidi-io/gqlc/internal/schema/gql"
@@ -184,12 +183,6 @@ func resultViolation(r parseResult, fsAdmitted bool) string {
 		switch class := fuzzkit.ClassifyError(r.err, isSyntaxError, fuzzSentinels...); class {
 		case fuzzkit.ClassSentinel, fuzzkit.ClassSyntax:
 		default:
-			// An input that reaches a production the parser has not written
-			// yet is the parser growing, not a defect (skipPending).
-			var unimpl isoparser.ErrUnimplemented
-			if errors.As(r.err, &unimpl) {
-				return ""
-			}
 			if !fsAdmitted || !isFSError(r.err) {
 				return fmt.Sprintf("property error class: %q is class %s, not a sentinel or a syntax error", r.err, class)
 			}

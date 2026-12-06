@@ -120,7 +120,12 @@ func TestParseProcedureBody(t *testing.T) {
 			                          Name: "v"
 			                          Form: regular
 		`},
-		{name: "definitions and no statement", src: "TABLE t = x", err: `1:12: syntax error: found end of input, expected <statement>`},
+		// A <binding variable definition block> is one or more definitions,
+		// so after one another is as valid as the statement (bd
+		// gqlc-ie2fj.6.38).
+		{name: "definitions and no statement", src: "TABLE t = x", err: `1:12: syntax error: found end of input, expected <binding variable definition> or <statement>`},
+		{name: "a schema, definitions and no statement", src: "AT /s TABLE t = x", err: `1:18: syntax error: found end of input, expected <binding variable definition> or <statement>`},
+		{name: "definitions, then a later statement missing", src: "TABLE t = x FINISH NEXT", err: `1:24: syntax error: found end of input, expected <statement>`},
 		{name: "no statement", src: "COMMIT", err: `1:1: syntax error: found "COMMIT", expected AT, <binding variable definition> or <statement>`},
 		// A body opens with an optional <at schema clause> and an optional
 		// <binding variable definition block>, so where its statement block
@@ -246,8 +251,8 @@ func TestParseProcedureSpecifications(t *testing.T) {
 		`},
 		{name: "no brace", src: "CREATE SCHEMA /s", err: `1:1: syntax error: found "CREATE", expected "{"`},
 		{name: "empty", src: "{}", err: `1:2: syntax error: found "}", expected AT, <binding variable definition> or <statement>`},
-		{name: "unclosed", src: "{ TABLE t = x", err: `1:14: syntax error: found end of input, expected <statement>`},
-		{name: "definitions only", src: "{ TABLE t = x }", err: `1:15: syntax error: found "}", expected <statement>`},
+		{name: "unclosed", src: "{ TABLE t = x", err: `1:14: syntax error: found end of input, expected <binding variable definition> or <statement>`},
+		{name: "definitions only", src: "{ TABLE t = x }", err: `1:15: syntax error: found "}", expected <binding variable definition> or <statement>`},
 	})
 	testProduction(t, (*parser).parseNestedDataModifyingProcedureSpecification, []productionCase{
 		{name: "insert", src: "{INSERT (n)}", want: `
