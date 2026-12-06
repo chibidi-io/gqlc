@@ -42,3 +42,8 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    # One PR for all Actions bumps, majors included, instead of one per
+    # directory (actions/cache 4->6 arrived as five).
+    groups:
+      actions:
+        patterns: ["*"]
