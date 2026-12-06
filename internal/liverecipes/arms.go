@@ -118,4 +118,8 @@ var LiveArms = map[string]Arm{
 	"TestAGEHintsAtSessionInitOnlyForTheSkippedSessionErrors": ArmNeo4j,
 	// The same hint from the server, on connections that skipped SessionInit (bd gqlc-llvmr).
 	"TestAGEExplainsAConnectionThatSkippedSessionInit": ArmAGE,
+	// A label spelled like a wire scalar, (:true), created and matched in
+	// its bare spelling (bd gqlc-ie2fj.10). Each half on its own container.
+	"TestNeo4jAcceptsALabelSpelledLikeAWireScalar": ArmNeo4j,
+	"TestAGEAcceptsALabelSpelledLikeAWireScalar":   ArmAGE,
 }
