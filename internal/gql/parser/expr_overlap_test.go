@@ -20,8 +20,8 @@ import (
 // specific symbol or keyword two tokens ahead is never judged in that shape
 // (bd gqlc-ie2fj.2.30). It is a floor, not a census: a rule that looks past
 // two tokens, or that needs a token the vocabulary lacks, can overlap unseen.
-// Measured 2026-12-06 at acfa630d, every primary and postfix rule matched some
-// sequence of the corpus, so none was wholly unjudged then.
+// Measured 2026-12-06 at a005d15b, every primary rule (24) and postfix rule (9)
+// matched some sequence of the corpus, so none was wholly unjudged then.
 
 // sanctionedOverlaps are the primary rules allowed to overlap others, each
 // with the bead that decides its fate. Such a rule is taken only when the rules

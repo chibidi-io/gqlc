@@ -68,10 +68,13 @@ import (
 //     opens, so no single run or bracket passes MaxDepth but their sum can.
 //     Runs inside nested angle brackets add up: k brackets deep, a run may be
 //     MaxDepth - k long, so a list type nests at most about MaxDepth²/2 deep:
-//     about 8000 lists on one path at the default (7999 measured 2026-12-06
-//     at a9fe55dd, through 124 brackets). bounds_test.go's construction, of
-//     64 brackets, nests 6109; it pins the quadratic shape, not the maximum
-//     (bd gqlc-ie2fj.5.8). Carrying a run's levels out through the brackets
+//     about 8000 lists on one path at the default. Measured 2026-12-06 at
+//     a005d15b: 125 nested LIST< >, k brackets deep a run of 125 - k lists,
+//     then a run of 125 outside them, nest 8000 and parse, and one more list
+//     inside or outside fails with ErrTooDeep; it is the most found over
+//     bracket counts 1 to 125 of that shape, not a proof of the maximum.
+//     bounds_test.go's construction, of 64 brackets, nests 6109; it pins the
+//     quadratic shape, not the maximum (bd gqlc-ie2fj.5.8). Carrying a run's levels out through the brackets
 //     around it would make the bound MaxDepth; it is quadratic instead, which
 //     bounds a walker's recursion independently of the input's length. A
 //     left-associative operator chain is not counted at all; options.go says
