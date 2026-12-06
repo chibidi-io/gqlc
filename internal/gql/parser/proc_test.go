@@ -1309,6 +1309,157 @@ func TestAtRootSchemaThenDefinition(t *testing.T) {
 			        Primary: AmbientLinearQueryAndPrimitiveResult @1:27
 			          Result: FinishStatement @1:27
 		`},
+		{name: "the root, then a variable named GRAPH of an open type NOT NULL", src: "AT / GRAPH GRAPH GRAPH NOT NULL = h FINISH", want: `
+			ProcedureBody @1:1
+			  AtSchema: AtSchemaClause @1:1
+			    Schema: RootSchemaReference @1:4
+			  Bindings: BindingVariableDefinitionBlock @1:6
+			    Definitions: [1]
+			      [0] GraphVariableDefinition @1:6
+			        Variable: Identifier @1:12
+			          Name: "GRAPH"
+			          Form: regular
+			        Initializer: OptTypedGraphInitializer @1:18
+			          Type: OpenGraphReferenceValueType @1:18
+			            NotNull: NotNull @1:24
+			          Initializer: GraphInitializer @1:33
+			            Expression: Identifier @1:35
+			              Name: "h"
+			              Form: regular
+			  Statements: StatementBlock @1:37
+			    First: CompositeQueryStatement @1:37
+			      Expression: CompositeQueryExpression @1:37
+			        Primary: AmbientLinearQueryAndPrimitiveResult @1:37
+			          Result: FinishStatement @1:37
+		`},
+		{name: "the root, then a variable named TABLE of a binding table type", src: "AT / TABLE TABLE TABLE {} = x FINISH", want: `
+			ProcedureBody @1:1
+			  AtSchema: AtSchemaClause @1:1
+			    Schema: RootSchemaReference @1:4
+			  Bindings: BindingVariableDefinitionBlock @1:6
+			    Definitions: [1]
+			      [0] BindingTableVariableDefinition @1:6
+			        Variable: Identifier @1:12
+			          Name: "TABLE"
+			          Form: regular
+			        Initializer: OptTypedBindingTableInitializer @1:18
+			          Type: BindingTableReferenceValueType @1:18
+			            Type: BindingTableType @1:18
+			              Fields: FieldTypesSpecification @1:24
+			          Initializer: BindingTableInitializer @1:27
+			            Expression: Identifier @1:29
+			              Name: "x"
+			              Form: regular
+			  Statements: StatementBlock @1:31
+			    First: CompositeQueryStatement @1:31
+			      Expression: CompositeQueryExpression @1:31
+			        Primary: AmbientLinearQueryAndPrimitiveResult @1:31
+			          Result: FinishStatement @1:31
+		`},
+		{name: "both parse: the root, then a variable named GRAPH of an open type", src: "AT / GRAPH GRAPH GRAPH = h FINISH", want: `
+			ProcedureBody @1:1
+			  AtSchema: AtSchemaClause @1:1
+			    Schema: RootSchemaReference @1:4
+			  Bindings: BindingVariableDefinitionBlock @1:6
+			    Definitions: [1]
+			      [0] GraphVariableDefinition @1:6
+			        Variable: Identifier @1:12
+			          Name: "GRAPH"
+			          Form: regular
+			        Initializer: OptTypedGraphInitializer @1:18
+			          Type: OpenGraphReferenceValueType @1:18
+			          Initializer: GraphInitializer @1:24
+			            Expression: Identifier @1:26
+			              Name: "h"
+			              Form: regular
+			  Statements: StatementBlock @1:28
+			    First: CompositeQueryStatement @1:28
+			      Expression: CompositeQueryExpression @1:28
+			        Primary: AmbientLinearQueryAndPrimitiveResult @1:28
+			          Result: FinishStatement @1:28
+		`},
+		{name: "a schema named GRAPH, then a graph variable named GRAPH of an open type", src: `AT /"GRAPH" GRAPH GRAPH GRAPH = h FINISH`, want: `
+			ProcedureBody @1:1
+			  AtSchema: AtSchemaClause @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:4
+			      Directory: AbsoluteDirectoryPath @1:4
+			      Schema: Identifier @1:5
+			        Name: "GRAPH"
+			        Form: double-quoted
+			  Bindings: BindingVariableDefinitionBlock @1:13
+			    Definitions: [1]
+			      [0] GraphVariableDefinition @1:13
+			        Variable: Identifier @1:19
+			          Name: "GRAPH"
+			          Form: regular
+			        Initializer: OptTypedGraphInitializer @1:25
+			          Type: OpenGraphReferenceValueType @1:25
+			          Initializer: GraphInitializer @1:31
+			            Expression: Identifier @1:33
+			              Name: "h"
+			              Form: regular
+			  Statements: StatementBlock @1:35
+			    First: CompositeQueryStatement @1:35
+			      Expression: CompositeQueryExpression @1:35
+			        Primary: AmbientLinearQueryAndPrimitiveResult @1:35
+			          Result: FinishStatement @1:35
+		`},
+		{name: "a schema named GRAPH, then a table definition typed after its variable", src: "AT / GRAPH TABLE t :: TABLE {} = x FINISH", want: `
+			ProcedureBody @1:1
+			  AtSchema: AtSchemaClause @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:4
+			      Directory: AbsoluteDirectoryPath @1:4
+			      Schema: Identifier @1:6
+			        Name: "GRAPH"
+			        Form: regular
+			  Bindings: BindingVariableDefinitionBlock @1:12
+			    Definitions: [1]
+			      [0] BindingTableVariableDefinition @1:12
+			        Variable: Identifier @1:18
+			          Name: "t"
+			          Form: regular
+			        Initializer: OptTypedBindingTableInitializer @1:20
+			          Typed: Typed @1:20
+			          Type: BindingTableReferenceValueType @1:23
+			            Type: BindingTableType @1:23
+			              Fields: FieldTypesSpecification @1:29
+			          Initializer: BindingTableInitializer @1:32
+			            Expression: Identifier @1:34
+			              Name: "x"
+			              Form: regular
+			  Statements: StatementBlock @1:36
+			    First: CompositeQueryStatement @1:36
+			      Expression: CompositeQueryExpression @1:36
+			        Primary: AmbientLinearQueryAndPrimitiveResult @1:36
+			          Result: FinishStatement @1:36
+		`},
+		{name: "a schema named GRAPH, then a variable named GRAPH typed after it", src: "AT / GRAPH GRAPH GRAPH :: GRAPH = h FINISH", want: `
+			ProcedureBody @1:1
+			  AtSchema: AtSchemaClause @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:4
+			      Directory: AbsoluteDirectoryPath @1:4
+			      Schema: Identifier @1:6
+			        Name: "GRAPH"
+			        Form: regular
+			  Bindings: BindingVariableDefinitionBlock @1:12
+			    Definitions: [1]
+			      [0] GraphVariableDefinition @1:12
+			        Variable: Identifier @1:18
+			          Name: "GRAPH"
+			          Form: regular
+			        Initializer: OptTypedGraphInitializer @1:24
+			          Typed: Typed @1:24
+			          Type: OpenGraphReferenceValueType @1:27
+			          Initializer: GraphInitializer @1:33
+			            Expression: Identifier @1:35
+			              Name: "h"
+			              Form: regular
+			  Statements: StatementBlock @1:37
+			    First: CompositeQueryStatement @1:37
+			      Expression: CompositeQueryExpression @1:37
+			        Primary: AmbientLinearQueryAndPrimitiveResult @1:37
+			          Result: FinishStatement @1:37
+		`},
 		{name: "a schema named GRAPH, then = with no definition", src: "AT / GRAPH = g FINISH", err: `1:12: syntax error: found "=", expected <statement>`},
 	})
 }

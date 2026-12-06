@@ -32,45 +32,94 @@ func (p *parser) atBindingVariableDefinition() bool {
 
 // rootThenBindingVariableDefinition reports whether the <schema reference> of
 // an <at schema clause>, which opens with the current token, is the root
-// schema alone (bd gqlc-ie2fj.5.10). ISO makes the words that open a <binding
-// variable definition> non-reserved, so after a solidus such a word is either
-// the <schema name> of an <absolute catalog schema reference> or the start of
-// the <procedure body>'s first definition: AT / GRAPH b = g reads only as the
-// root, AT /GRAPH RETURN 1 only as a schema named GRAPH.
+// schema alone (bd gqlc-ie2fj.5.10). ISO makes GRAPH, PROPERTY, TABLE and
+// BINDING non-reserved, so after a solidus such a word is either the <schema
+// name> of an <absolute catalog schema reference> or the start of the
+// <procedure body>'s first <binding variable definition>: AT / GRAPH b = g
+// reads only as the root, AT /GRAPH RETURN 1 only as a schema named GRAPH.
 //
-// A schema name may be followed only by the procedure body, which opens with a
-// binding variable definition or a statement, and every statement opener is
-// reserved. So the root is read when a binding variable definition opens
-// after the solidus and none opens after the word past it.
+// The root is read when a definition opens after the solidus whose variable
+// is followed by the start of its <opt typed ... initializer> (definitionAhead).
+// That start is checked through the keyword prefix of the initializer's type,
+// [ ANY ] [ PROPERTY ] GRAPH or [ BINDING ] TABLE, and the token after it, at
+// most four tokens past the variable. The parser does not backtrack, so a
+// reading is chosen on that prefix and not on a whole parse.
 //
-// Decision: where both readings parse, the root is read. That happens exactly
-// when the word is PROPERTY or BINDING: AT / PROPERTY GRAPH g = h opens a
-// property graph definition after the root, and also a graph definition after
-// a schema named PROPERTY, and both end at the same token. A <schema name> is
-// an <identifier>, so the schema reading keeps a spelling of its own, AT
-// /"PROPERTY" GRAPH g = h, which a keyword test never matches; a <binding
-// variable> is a <regular identifier> and has no other spelling, so reading
-// the schema here would leave the root reading with none (review of PR #3300).
-// Pinned by TestAtRootSchemaThenDefinition.
+// Decision: where the schema reading also has such a prefix, the root is read.
+// Inputs where that happens include AT / PROPERTY GRAPH g = h, AT / BINDING
+// TABLE t = x and AT / GRAPH GRAPH GRAPH = h; the list is a floor, not a
+// census. A <schema name> is an <identifier>, so the schema reading keeps a
+// spelling of its own, AT /"PROPERTY" GRAPH g = h, which a keyword test never
+// matches; a <binding variable> is a <regular identifier> and has none, so
+// reading the schema there would leave the root reading with no spelling
+// (review of PR #3300). Pinned by TestAtRootSchemaThenDefinition.
 func (p *parser) rootThenBindingVariableDefinition() bool {
-	if !p.atSymbol("/") || !p.bindingVariableDefinitionAhead(1) {
-		return false
-	}
-	return p.peekKeyword(1, "PROPERTY") || p.peekKeyword(1, "BINDING") || !p.bindingVariableDefinitionAhead(2)
+	return p.atSymbol("/") && p.definitionAhead(1)
 }
 
-// bindingVariableDefinitionAhead reports whether a <binding variable
-// definition> opens n tokens ahead: its keywords, then a <binding variable>.
-func (p *parser) bindingVariableDefinitionAhead(n int) bool {
+// definitionAhead reports whether a <binding variable definition> opens n
+// tokens ahead: its keywords, a <binding variable>, and the start of its
+// initializer as definitionKeywordsAhead's check reads it.
+func (p *parser) definitionAhead(n int) bool {
+	words, initializer := p.definitionKeywordsAhead(n)
+	return words > 0 && bindingVariableToken(p.peek(n+words)) && initializer(n+words+1)
+}
+
+// definitionKeywordsAhead returns how many keywords open the <binding variable
+// definition> n tokens ahead, 0 for none, and the check for the start of its
+// initializer. VALUE is reserved, so no schema name contests it, and its type
+// is not checked.
+func (p *parser) definitionKeywordsAhead(n int) (int, func(int) bool) {
+	anyStart := func(int) bool { return true }
 	switch {
-	case p.peekKeyword(n, "PROPERTY"):
-		return p.peekKeyword(n+1, "GRAPH") && bindingVariableToken(p.peek(n+2))
-	case p.peekKeyword(n, "BINDING"):
-		return p.peekKeyword(n+1, "TABLE") && bindingVariableToken(p.peek(n+2))
-	case p.peekKeyword(n, "GRAPH"), p.peekKeyword(n, "TABLE"), p.peekKeyword(n, "VALUE"):
-		return bindingVariableToken(p.peek(n + 1))
+	case p.peekKeyword(n, "PROPERTY") && p.peekKeyword(n+1, "GRAPH"):
+		return 2, p.graphInitializerAhead
+	case p.peekKeyword(n, "GRAPH"):
+		return 1, p.graphInitializerAhead
+	case p.peekKeyword(n, "BINDING") && p.peekKeyword(n+1, "TABLE"):
+		return 2, p.tableInitializerAhead
+	case p.peekKeyword(n, "TABLE"):
+		return 1, p.tableInitializerAhead
+	case p.peekKeyword(n, "VALUE"):
+		return 1, anyStart
 	}
-	return false
+	return 0, nil
+}
+
+// typedOrInitializerAhead reports whether the = of an initializer or a
+// <typed> stands n tokens ahead.
+func (p *parser) typedOrInitializerAhead(n int) bool {
+	return p.peekSymbol(n, "=") || p.peekSymbol(n, "::") || p.peekKeyword(n, "TYPED")
+}
+
+// graphInitializerAhead reports whether an <opt typed graph initializer> may
+// open n tokens ahead: = or a <typed>, or a <graph reference value type>'s
+// keywords followed by the brace of a closed type, NOT NULL, or =.
+func (p *parser) graphInitializerAhead(n int) bool {
+	if p.typedOrInitializerAhead(n) {
+		return true
+	}
+	if p.peekKeyword(n, "ANY") {
+		n++
+	}
+	if p.peekKeyword(n, "PROPERTY") {
+		n++
+	}
+	return p.peekKeyword(n, "GRAPH") &&
+		(p.peekSymbol(n+1, "{") || p.peekKeyword(n+1, "NOT") || p.peekSymbol(n+1, "="))
+}
+
+// tableInitializerAhead reports whether an <opt typed binding table
+// initializer> may open n tokens ahead: = or a <typed>, or a <binding table
+// type>'s keywords followed by the brace of its <field types specification>.
+func (p *parser) tableInitializerAhead(n int) bool {
+	if p.typedOrInitializerAhead(n) {
+		return true
+	}
+	if p.peekKeyword(n, "BINDING") {
+		n++
+	}
+	return p.peekKeyword(n, "TABLE") && p.peekSymbol(n+1, "{")
 }
 
 // bindingVariableToken reports whether t is a <binding variable>: a regular
