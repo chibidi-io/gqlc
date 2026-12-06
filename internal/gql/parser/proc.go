@@ -3,6 +3,8 @@ package parser
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
@@ -158,12 +160,54 @@ func (p *parser) parseProcedureBody() (*ast.ProcedureBody, error) {
 		}
 		body.Bindings = bindings
 	}
+	start := p.pos()
 	block, err := p.parseStatementBlock()
 	if err != nil {
+		if body.Bindings == nil {
+			err = bodyStartExpected(err, start, body.AtSchema)
+		}
 		return nil, err
 	}
 	body.Statements = block
 	return body, nil
+}
+
+// bodyStartExpected widens err, the failure of a <procedure body>'s statement
+// block that opens at start with no <binding variable definition block> read,
+// when it fails at start because no statement opens there (bd
+// gqlc-ie2fj.6.36). A definition is as valid there as the statement, and so is
+// an <at schema clause> when at, the one read, is nil. When at is / and then
+// GRAPH or TABLE read as a schema name, the root reading would have taken that
+// word as a definition's (rootThenBindingVariableDefinition), so its
+// <binding variable> is valid there too.
+func bodyStartExpected(err error, start ast.Pos, at *ast.AtSchemaClause) error {
+	var se *SyntaxError
+	if !errors.As(err, &se) || se.Err != nil || se.Pos != start ||
+		!slices.Equal(se.Expected, []string{production("statement")}) {
+		return err
+	}
+	var expected []string
+	switch {
+	case at == nil:
+		expected = append(expected, "AT")
+	case rootThenDefinitionWord(at):
+		expected = append(expected, production("binding variable"))
+	}
+	expected = append(expected, production("binding variable definition"), production("statement"))
+	se.Expected = expected
+	return err
+}
+
+// rootThenDefinitionWord reports whether the schema at names is a <schema
+// name> straight after the root's solidus, spelt as a regular identifier that
+// opens a <binding variable definition> followed by its variable: GRAPH or
+// TABLE.
+func rootThenDefinitionWord(at *ast.AtSchemaClause) bool {
+	ref, ok := at.Schema.(*ast.AbsoluteDirectorySchemaReference)
+	if !ok || ref.Directory == nil || ref.Directory.Path != nil || ref.Schema == nil || ref.Schema.Form != ast.RegularIdentifier {
+		return false
+	}
+	return strings.EqualFold(ref.Schema.Name, "GRAPH") || strings.EqualFold(ref.Schema.Name, "TABLE")
 }
 
 // parseStatementBlock parses a <statement block>: a statement, then any number
