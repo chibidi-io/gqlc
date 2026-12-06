@@ -157,3 +157,25 @@ func equalIgnoringPos(a, b reflect.Value) bool {
 func ProgramRoundTripProblem(prog *ast.GQLProgram) string {
 	return roundTripProblem((*parser).parseGQLProgram, prog)
 }
+
+// TestPrintRoundTripRealRules holds to the round trip, under the parser's own
+// rules, the productions whose rows elsewhere run only under stand-in rules
+// (standInRules) and which no whole program reaches, so that printForms
+// cannot hold them either (print_forms_test.go, unreachableNodes).
+func TestPrintRoundTripRealRules(t *testing.T) {
+	durationAbs := func(src string) func(*testing.T) {
+		return func(t *testing.T) {
+			t.Helper()
+			p, err := newParser([]byte(src), nil)
+			mustNoError(t, err)
+			n, err := p.parseDurationAbsoluteValueFunction()
+			mustNoError(t, p.finish(err))
+			mustTrue(t, p.atEOF(), "the parse stopped short")
+			if problem := roundTripProblem((*parser).parseDurationAbsoluteValueFunction, n); problem != "" {
+				t.Error(problem)
+			}
+		}
+	}
+	t.Run("duration ABS of a subtraction", durationAbs("ABS(DURATION_BETWEEN(a, b))"))
+	t.Run("duration ABS of a variable", durationAbs("abs(d)"))
+}
