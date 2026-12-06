@@ -163,26 +163,25 @@ func (p *parser) parseProcedureBody() (*ast.ProcedureBody, error) {
 	start := p.tok()
 	block, err := p.parseStatementBlock()
 	if err != nil {
-		if body.Bindings == nil {
-			err = bodyStartExpected(err, start, body.AtSchema)
-		}
-		return nil, err
+		return nil, bodyStartExpected(err, start, body.AtSchema, body.Bindings != nil)
 	}
 	body.Statements = block
 	return body, nil
 }
 
 // bodyStartExpected widens err, the failure of a <procedure body>'s statement
-// block that opens at the token start with no <binding variable definition
-// block> read, when it fails at start because no statement opens there (bd
-// gqlc-ie2fj.6.36). A definition is as valid there as the statement, and so is
-// an <at schema clause> when at, the one read, is nil. When at is / and then
+// block that opens at the token start, when it fails at start because no
+// statement opens there (bd gqlc-ie2fj.6.36). A definition is as valid there as
+// the statement, whether or not definitions were read, since a <binding
+// variable definition block> is one or more of them (bd gqlc-ie2fj.6.38). When
+// defined is false, no block was read, and then an <at schema clause> is valid
+// there too when at, the one read, is nil. When at is / and then
 // GRAPH or TABLE read as a schema name, the root reading would have taken that
 // word as a definition's (rootThenBindingVariableDefinition), so its
 // <binding variable> is valid there too, and is named unless start is one:
 // then the root reading took start and failed further on, so naming it would
 // call start not a variable (review of PR #3307).
-func bodyStartExpected(err error, start token, at *ast.AtSchemaClause) error {
+func bodyStartExpected(err error, start token, at *ast.AtSchemaClause, defined bool) error {
 	var se *SyntaxError
 	if !errors.As(err, &se) || se.Err != nil || se.Pos != start.pos ||
 		!slices.Equal(se.Expected, []string{production("statement")}) {
@@ -190,6 +189,7 @@ func bodyStartExpected(err error, start token, at *ast.AtSchemaClause) error {
 	}
 	var expected []string
 	switch {
+	case defined:
 	case at == nil:
 		expected = append(expected, "AT")
 	case rootThenDefinitionWord(at) && !bindingVariableToken(start):
