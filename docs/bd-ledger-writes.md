@@ -99,7 +99,7 @@ on stderr, and stderr is where nobody is listening.
 Both accept several ids. They disagree about what a bad one means, and the
 disagreement is in the exit status, which is the thing scripts read:
 
-    $ bd update <good-id> <nonexistent-id> --status open
+    $ bd update <good-id> <nonexistent-id> --status open      # bd 1.0.4 (deployed)
     ✓ Updated issue: <good-id> — <title>          # stdout
     Error resolving <nonexistent-id>: ...          # stderr
     rc=0                                           # <-- reports success
@@ -110,10 +110,31 @@ disagreement is in the exit status, which is the thing scripts read:
     rc=1
     good-id was NOT closed. Nothing was written.
 
-So `bd update` is the one shape measured here where **a partially failed write
-exits 0**. Order does not matter — the bad id first or second gives the same
-result. Name one bead per `bd update` whose success you intend to check by exit
-status, or check each bead's state afterwards rather than the command's.
+So on the deployed bd 1.0.4 `bd update` is the one shape measured here where
+**a partially failed write exits 0**. Order does not matter — the bad id first,
+middle or last gives the same result.
+
+**Which bd this applies to.** The exit status, and only the exit status, changed
+in bd 1.3.0. Measured first-party 2026-12-06 against 1.0.4 (`ce242a879`) and
+1.3.4 (`7ef2fd05e`) in throwaway workspaces, with the bad id first, last, and
+between two good ones (bd `gqlc-dd6hi`):
+
+| bd | rc | good ids written | stdout | stderr adds |
+| --- | --- | --- | --- | --- |
+| 1.0.4 (deployed), 1.2.2 | 0 | yes, every one | `✓ Updated issue` per good id | — |
+| 1.3.0 and later (1.3.4 measured) | **1** | **yes, every one** | `✓ Updated issue` per good id | `Error: 1 of N issues failed to update` |
+
+The 1.3.0 boundary is read from this repository's weekly `bd-behaviour` runs,
+not re-measured by hand: 1.2.2 passed the old row on 2026-09-15 and 1.3.0 failed
+it from 2026-09-22 with the same partial write. 1.3.1 and 1.3.4 failed it the
+same way.
+
+That newer `rc=1` is **not a refusal** — it is the partial write of 1.0.4 with
+an honest exit status. A non-zero exit from a multi-id `bd update` therefore
+does not mean nothing was written, on any version measured, and a zero exit on
+the deployed binary does not mean everything was. Name one bead per `bd update`
+whose success you intend to check by exit status, or check each bead's state
+afterwards rather than the command's.
 
 ## A bead that grows past ~65535 bytes stops accepting writes
 
@@ -306,7 +327,9 @@ clean pass.
 1. **Check the exit status.** It is load-bearing on every rejection path.
 2. **Do not discard stderr on a write.** Capture it and print it on the failure
    branch; a bare `2>/dev/null` throws away the only account of what refused.
-3. **One id per `bd update`** you intend to verify by exit status.
+3. **One id per `bd update`** you intend to verify by exit status. On every bd
+   measured, a multi-id update writes the ids it resolves whatever it exits with;
+   see the version table above.
 4. **Read back the field that matters**, and for routability read it back with
    `bd ready` — `bd show` will display a bead that `bd ready` will not return.
 5. **Never treat `✓` as a write.**
