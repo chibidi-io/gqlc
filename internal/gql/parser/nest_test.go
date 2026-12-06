@@ -238,15 +238,17 @@ func TestParenthesizedEdgeMatchesEdge(t *testing.T) {
 	}
 	for _, c := range []struct{ src, edge, nest string }{
 		// The same refusal.
-		{"(a :L)-[:E]->(b)", `1:2: syntax error: found "a", expected <node type filler>`, `1:2: syntax error: found "a", expected <node type filler>`},
 		{"(a)-[:E]->", `1:11: syntax error: found end of input, expected "("`, `1:11: syntax error: found end of input, expected "("`},
 		{"(a)-[:E]-(b)", `1:8: syntax error: found "]-", expected "]->"`, `1:8: syntax error: found "]-", expected "]->"`},
 		// Same position, other words.
 		{"(`a`)-[:E]->(b)", "1:2: syntax error: found \"`a`\", expected <node type filler>", "1:2: syntax error: found \"`a`\", expected <local node type alias>, <node type filler> or \")\""},
+		// Same position, other words: after an alias a node type pattern may go
+		// on to a filler, and a node type reference may not (bd gqlc-ie2fj.6.34).
+		{"(a b)-[:E]->(b)", `1:4: syntax error: found "b", expected ")"`, `1:4: syntax error: found "b", expected <node type filler> or ")"`},
+		{"(a", `1:3: syntax error: found end of input, expected ")"`, `1:3: syntax error: found end of input, expected <node type filler> or ")"`},
 		// Another position (review of PR #3270, round 2, finding 1).
-		{"(a b)-[:E]->(b)", `1:2: syntax error: found "a", expected <node type filler>`, `1:4: syntax error: found "b", expected <node type filler> or ")"`},
+		{"(a :L)-[:E]->(b)", `1:4: syntax error: found ":", expected ")"`, `1:2: syntax error: found "a", expected <node type filler>`},
 		{"(LABEL LABEL x)-[:E]->(b)", `1:14: syntax error: found "x", expected ")"`, `1:2: syntax error: found "LABEL", expected <node type filler>`},
-		{"(a", `1:2: syntax error: found "a", expected <node type filler>`, `1:3: syntax error: found end of input, expected <node type filler> or ")"`},
 	} {
 		mustEqual(t, "refused: "+c.edge, dumpOrError(t, c.src, (*parser).parseEdgeTypeSpecification), "EDGE %q", c.src)
 		mustEqual(t, "refused: "+c.nest, dumpOrError(t, c.src, (*parser).parseElementTypeSpecification), "NEST %q", c.src)

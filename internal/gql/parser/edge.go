@@ -339,8 +339,10 @@ func (p *parser) parseDestinationNodeTypeReference() (ast.DestinationNodeTypeRef
 
 // nodeTypeReference parses what the source and destination node type
 // references share: in parentheses, an alias, which parseAlias reads, or an
-// optional <node type filler>. A <node type filler> never is a lone <regular
-// identifier>, so one alone is the alias. The node is a
+// optional <node type filler>. No <node type filler> begins with a <regular
+// identifier> that atNodeTypeFiller does not take for one of its own openings
+// (LABEL x, LABELS x, IMPLIES), so such an identifier is the alias, and what
+// follows it must be the ")" (bd gqlc-ie2fj.6.34). The node is a
 // *ast.NodeTypeReferenceAlias or a *ast.NodeTypeReferenceFiller, which are
 // both alternatives of both references.
 func (p *parser) nodeTypeReference(parseAlias func() (*ast.Identifier, error)) (ast.Node, error) {
@@ -352,7 +354,7 @@ func (p *parser) nodeTypeReference(parseAlias func() (*ast.Identifier, error)) (
 	switch {
 	case p.atSymbol(")"):
 		n = &ast.NodeTypeReferenceFiller{Pos: pos}
-	case isRegularIdentifier(p.tok()) && p.peekSymbol(1, ")"):
+	case isRegularIdentifier(p.tok()) && !p.atNodeTypeFiller(0):
 		alias, err := parseAlias()
 		if err != nil {
 			return nil, err
