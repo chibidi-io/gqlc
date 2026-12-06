@@ -1,0 +1,44 @@
+# Security-update PRs read this file too. Without a prefix their titles are
+# "Bump x from a to b", which tidy's Conventional Commit title gate refuses.
+#
+# The prefix picks the release: fix(deps) on the root module cuts a patch
+# release via release-please; test/data/codegen is test data, not shipped, so
+# its bumps are chore(deps) and cut nothing.
+#
+# Dependabot reads GHSA only. A Go-vulndb advisory with no GHSA alias never
+# raises an alert here (GO-2026-5932 had none when measured on 2026-12-06);
+# govulncheck in vuln.yml is the source for those.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: fix
+      include: scope
+    groups:
+      go-minor-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+
+  - package-ecosystem: gomod
+    directory: "/test/data/codegen"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      codegen-minor-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+
+  # "/" covers .github/workflows only; composite actions need their own dirs.
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
