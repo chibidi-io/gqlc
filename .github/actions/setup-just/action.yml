@@ -23,7 +23,7 @@ runs:
 
     - name: restore just from cache
       id: cache-just
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.local/bin/just
         key: just-${{ steps.pin.outputs.version }}-${{ runner.os }}
