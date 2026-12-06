@@ -1,0 +1,6 @@
+CREATE PROPERTY GRAPH TYPE WireScalarLabel AS {
+    (:`true` { id :: INT64 NOT NULL }),
+    (:Other  { id :: INT64 NOT NULL }),
+    (:`true`) -[:`false` { weight :: INT64 NOT NULL }]-> (:Other),
+    (:`true`) -[:`null`  { since  :: INT64 NOT NULL }]-> (:Other)
+}

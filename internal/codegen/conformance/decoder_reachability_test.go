@@ -23,16 +23,22 @@ import (
 // function that decodes no entity may compare for equality: the spellings
 // the wire format fixes for its own scalars. AGE renders a boolean and a
 // null as these three words and agtypeBool and agtypeValue switch on them,
-// so they are the wire's, not the schema's.
+// so in those helpers they are the wire's spellings, not the schema's.
 //
-// A bare true, false or null does not parse as a <label name>: each is a
-// <reserved word> in any case, and only a <non-reserved word> may stand as
-// a <regular identifier>. The delimited spellings do parse, and the front
-// end decodes them, so (:`true`) declares the label true with no backticks
-// in it (measured 2026-12-06, and already so before ADR 0052's cutover).
-// The wire-spelling arm of unstampableBecause was written on the premise
-// that the delimiters stayed in the label; bd gqlc-ie2fj.9 holds what that
-// premise's failure means for it.
+// They are not reserved from the schema's labels. A bare true, false or
+// null does not parse as a <label name>: each is a <reserved word> in any
+// case, and only a <non-reserved word> may stand as a <regular identifier>.
+// But the delimited spellings do parse, and the front end decodes them, so
+// (:`true`) declares the label true with no backticks in it (measured
+// 2026-12-06, and already so before ADR 0052's cutover). gqlc accepts such
+// a label rather than refusing it (bd gqlc-ie2fj.9). Measured 2026-12-06
+// over all three targets, no emission confused the two: a decoder compares
+// the wire label, which arrives as a string (AGE's "label" field, neo4j's
+// Labels and Type), and the wire's scalar helpers compare a scalar's
+// spelling. Fixtures wire_scalar_label and edge_union_wire_scalar_label pin
+// those decoders in the corpus. This map does not change for it, because a
+// decoder's guard is graded against its own axis's alphabet, which holds
+// the decoded label, and is never looked up here.
 //
 // It is what makes the sweep's classification total. Every receiver-less
 // function an emission writes at package level is either an entity decoder,
@@ -287,12 +293,12 @@ type entityDecoder struct {
 // where a refusal is paid — by writing the comparison in a helper. It is
 // not paid in the report. The diagnostic for that decoder names the
 // finding the sweep actually made and draws no consequence it cannot
-// support: unstampableBecause has an arm for a wire spelling that says the
-// string is not a label at all and offers both readings, and the frame
-// around it, unstampableReport, says only that a string was tested for
-// equality somewhere in that body and that this axis cannot carry it. It
-// does not say which value the string was compared with, because
-// comparedStrings does not read that, and every consequence the report
+// support: unstampableBecause has an arm for a wire spelling that says
+// the schema declares no label spelled that way and offers both readings,
+// and the frame around it, unstampableReport, says only that a string was
+// tested for equality somewhere in that body and that this axis cannot
+// carry it. It does not say which value the string was compared with,
+// because comparedStrings does not read that, and every consequence the report
 // draws is conditional on the comparison being the label guard. A red that
 // states a checkable falsehood about the emission — that a decoder returns
 // an error, that its struct is unreachable, that a comparison on a
@@ -462,6 +468,17 @@ func (s *ConformanceSuite) TestEmittedDecodersGuardOnlyOnStampableLabels() {
 	// ordinary fixture edit reds a gate that is not about fixtures. The
 	// per-target floor is what the emission has to keep true.
 	methodDecoders := make(map[string]int, len(targets))
+	// wireSpelledLabels counts, per target, the decoder guards graded as
+	// labels that are spelled like one of the wire's own scalars. The front
+	// end decodes a delimited label, so (:`true`) declares the label true,
+	// and the corpus carries that shape on purpose (fixture
+	// wire_scalar_label, bd gqlc-ie2fj.9). This floor is what keeps that
+	// fixture doing its job. A decoder's guards are graded against its own
+	// axis's alphabet and never looked up in wireScalarSpellings, so such a
+	// guard passes here, as it should, because the label is real. The floor
+	// shows that the sweep reads and passes that guard, rather than passing
+	// because no fixture declares such a label.
+	wireSpelledLabels := make(map[string]int, len(targets))
 	decoders := make(map[string]map[codegen.EntityKind]int, len(targets))
 	guarded := make(map[string]map[codegen.EntityKind]int, len(targets))
 	for _, target := range targets {
@@ -507,6 +524,11 @@ func (s *ConformanceSuite) TestEmittedDecodersGuardOnlyOnStampableLabels() {
 						guarded[target][d.shape]++
 					}
 					graded += gradeDecoderGuards(s.Require(), target, fixture, d, alphabet)
+					for _, guard := range d.guards {
+						if wireScalarSpellings[guard] {
+							wireSpelledLabels[target]++
+						}
+					}
 				}
 				// A decoder written as a method is graded and counted but not
 				// reconciled; emittedMethodDecoders states which of the three
@@ -544,6 +566,12 @@ func (s *ConformanceSuite) TestEmittedDecodersGuardOnlyOnStampableLabels() {
 				"that stopped consulting the census reddens nowhere else (bd gqlc-z6vex). Measured 2026-09-10 "+
 				"at 21 for apache-age-pgx-v5 and 19 for each neo4j target, 59 in all, against 57 on 2026-09-02",
 			target)
+		s.Require().NotZero(wireSpelledLabels[target],
+			"%s emitted no entity decoder over the whole corpus whose label guard is spelled like a wire scalar "+
+				"%v, so this sweep never graded a schema label that the front end decoded from a delimited "+
+				"identifier such as (:`true`). Either fixture wire_scalar_label lost its enrolment or its labels, "+
+				"or the front end stopped decoding a delimited label (bd gqlc-ie2fj.9)",
+			target, slices.Sorted(maps.Keys(wireScalarSpellings)))
 		for _, shape := range shapes {
 			words := entityShapeWords[shape]
 			s.Require().NotZero(decoders[target][shape],
@@ -1224,11 +1252,16 @@ func unstampableReport(target, fixture string, d entityDecoder, guard string, al
 // author the branch is dead would be a falsehood they can check in one
 // reading. So this arm reports the finding, which is true (a decoder
 // compared something that is not a label), names both readings, and claims
-// no deadness. Its position after the cross-axis arm is not load-bearing:
-// no schema label is spelled like a wire scalar — see wireScalarSpellings
-// for the two places the front end fixes that — so no guard satisfies this
-// arm's test and that one at once, and the two cannot compete for a
-// string.
+// no deadness. Its position after the cross-axis arm is load-bearing. A
+// schema label can be spelled like a wire scalar, because the front end
+// decodes (:`true`) to the label true (see wireScalarSpellings). An edge
+// decoder comparing "true" under such a schema therefore satisfies both
+// arms' tests. Only the cross-axis clause is true of it, since the wire
+// arm would say the schema declares no label spelled that way, and here it
+// does.
+// TestUnstampableReasonNamesTheRightObstacle has a row that pins this
+// order. The wire arm's own text claims only what it reaches with: the
+// schema declares no label spelled that way on either axis.
 func unstampableBecause(guard string, shape codegen.EntityKind, alphabet labelAlphabet) string {
 	declared := slices.Sorted(maps.Keys(alphabet[shape]))
 	// deadIfGuard is the consequence the three label arms share and the wire
@@ -1261,7 +1294,8 @@ func unstampableBecause(guard string, shape codegen.EntityKind, alphabet labelAl
 			entityShapeWords[other].typeText, entityShapeWords[other].valueText, declared) + deadIfGuard
 	}
 	if wireScalarSpellings[guard] {
-		return fmt.Sprintf("That is one of the wire's own fixed scalar spellings %v and not a label at all, so "+
+		return fmt.Sprintf("That is one of the wire's own fixed scalar spellings %v and the schema declares no label "+
+			"spelled that way on either axis, so "+
 			"either this decoder inlined scalar handling that belongs in one of the wire's helpers, where this "+
 			"gate grades a comparison against those spellings, or it is a label guard nothing satisfies. This "+
 			"axis declares %v.", slices.Sorted(maps.Keys(wireScalarSpellings)), declared)
@@ -1337,7 +1371,7 @@ func TestUnstampableReasonNamesTheRightObstacle(t *testing.T) {
 	// alphabet's own declarations, so a row cannot pass by naming a string
 	// the schema never mentions.
 	alphabet := labelAlphabet{
-		codegen.EntityNode: {"Company": true, "Person": true},
+		codegen.EntityNode: {"Company": true, "Person": true, "true": true},
 		codegen.EntityEdge: {"KNOWS": true},
 	}
 	const (
@@ -1363,6 +1397,16 @@ func TestUnstampableReasonNamesTheRightObstacle(t *testing.T) {
 		{
 			name:  "one of the wire's own scalar spellings",
 			guard: "null", shape: codegen.EntityNode, want: wireSpelling,
+		},
+		{
+			// A delimited label decodes, so (:`true`) declares the node
+			// label true, and true is also a wire scalar spelling. Here the
+			// two arms' tests both hold, and only the cross-axis clause is
+			// true of it: the wire arm says the schema declares no label
+			// spelled that way, and this schema does. So the order of the
+			// two arms decides the report (bd gqlc-ie2fj.9).
+			name:  "a wire spelling the schema declares as a label on the other axis",
+			guard: "true", shape: codegen.EntityEdge, want: otherAxis,
 		},
 		{
 			name:  "a label the schema declares on neither axis",
