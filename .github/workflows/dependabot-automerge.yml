@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - id: meta
-        uses: dependabot/fetch-metadata@v2
+        uses: dependabot/fetch-metadata@v3
       # A major merges only if every bumped action is one this PR's checks
       # execute, so a breaking major fails them and auto-merge waits.
       # upload/download-artifact (fuzz.yml) and the release.yml actions never

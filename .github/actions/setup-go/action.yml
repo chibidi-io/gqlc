@@ -106,7 +106,7 @@ runs:
     # no other way to put a save there. Keep their `with:` blocks identical.
     - name: restore the Go toolchain, module and build caches (master saves at job end)
       if: inputs.save == 'true' && github.ref == 'refs/heads/master'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ~/go/pkg/mod
@@ -117,7 +117,7 @@ runs:
           gotoolchain-${{ runner.os }}-${{ steps.pin.outputs.version }}-
     - name: restore the Go toolchain, module and build caches (restore only)
       if: inputs.save != 'true' || github.ref != 'refs/heads/master'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           ~/go/pkg/mod

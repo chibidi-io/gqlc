@@ -82,7 +82,7 @@ runs:
         echo "pin ${PIN} -> ${want_path}"
 
     - name: restore shellcheck binary from cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: .bin/shellcheck
         key: shellcheck-bin-${{ runner.os }}-${{ steps.pin.outputs.version }}

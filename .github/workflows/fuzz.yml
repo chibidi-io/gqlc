@@ -53,7 +53,7 @@ jobs:
     outputs:
       matrix: ${{ steps.list.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Restore only: a nightly save here would compete with CI's master
       # lineages for the repo's 10 GB cache (bd gqlc-ojxeb).
       - uses: ./.github/actions/setup-go
@@ -99,7 +99,7 @@ jobs:
       # dot directories in ./..., so fuzz-list does not walk it.
       GQLC_FUZZ_CACHEDIR: ${{ github.workspace }}/.fuzz-engine
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The suffix carries the nested codegen module's dependencies, which a
       # target that builds emitted code (T9) compiles against.
       - uses: ./.github/actions/setup-go
@@ -177,7 +177,7 @@ jobs:
         if: >-
           always() && steps.export.outcome == 'success'
           && (steps.restore.outputs.corpus == 'restored' || steps.restore.outputs.corpus == 'none')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-corpus-${{ matrix.name }}
           path: .fuzz-corpus/${{ matrix.name }}
@@ -200,7 +200,7 @@ jobs:
           find "$out" -type f | sed "s|^$out/||"
       - name: upload the crasher
         if: failure() && steps.fuzz.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-crasher-${{ matrix.name }}
           path: ${{ runner.temp }}/crasher
@@ -227,7 +227,7 @@ jobs:
           echo "- \`$line\`" >> "$GITHUB_STEP_SUMMARY"
       - name: upload the result
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-result-${{ matrix.name }}
           path: ${{ runner.temp }}/result
@@ -244,7 +244,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
         with:
           save: "false"
@@ -274,7 +274,7 @@ jobs:
       # timeout both leave no result file, and the body names what is missing.
       - name: download the per-target results
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: fuzz-result-*
           path: results
