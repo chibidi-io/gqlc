@@ -95,8 +95,11 @@ own call sites: [docs/bd-ledger-queries.md](docs/bd-ledger-queries.md).
   refusal is indistinguishable from a silent no-op. `-l` is the common trigger:
   labels on `update` are `--add-label` / `--set-labels`; `-l` is `bd create`'s.
 - **Name one bead per `bd update` whose success you check by exit status.** Given
-  several ids it is best-effort — it exits 0 having skipped the ones it could not
-  resolve. `bd close` differs: it refuses the whole command and writes nothing.
+  several ids it is best-effort: it writes every id it resolves and skips the
+  rest. The deployed bd 1.0.4 then exits 0; bd 1.3.0 and later exit 1 — after
+  writing the good ids, so non-zero is not a refusal either (measured 2026-12-06
+  against 1.0.4 and 1.3.4, bd `gqlc-dd6hi`). `bd close` differs: it refuses the
+  whole command and writes nothing.
 - **The ~65535-byte record ceiling was retired from this ledger on 2026-09-14.**
   Until then, a bead whose serialised record passed ~65535 bytes stopped
   accepting `bd update` forever — every write first records the *whole previous

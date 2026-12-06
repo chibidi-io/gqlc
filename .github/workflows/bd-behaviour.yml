@@ -168,7 +168,9 @@ jobs:
   # the two-field release recipe it documents (bd gqlc-o6kp).
   # Measured first-party 2026-08-24 against bd 1.0.4 (ce242a879, the
   # deployed binary) and bd 1.2.2 (6c124203e, then the latest release): every row
-  # below was identical on both.
+  # below was identical on both. One row has since moved: from bd 1.3.0 a
+  # multi-id `bd update` exits 1 on an unresolvable id (re-measured 2026-12-06
+  # against 1.3.4, bd gqlc-dd6hi); see that row for what it pins now.
   #
   # A SEPARATE JOB, not more steps on bd-updated-at, because the two claims are
   # independent — a bd that broke `updated_at` and a bd that went quiet on a
@@ -322,13 +324,24 @@ jobs:
           # Pinned in both directions because the guidance is asymmetric: name one
           # bead per `bd update` you intend to verify by exit status, while
           # `bd close` may be trusted with several.
+          #
+          # The exit status of a partial update changed under this row (bd
+          # gqlc-dd6hi). bd 1.0.4 (deployed) through 1.2.2 exit 0; bd 1.3.0 and
+          # later exit 1 — and STILL write every id they resolved. So the row pins
+          # the latest release's shape, rc!=0 with the valid id written, and
+          # names each way out of it separately: the write is the half the
+          # one-id rule rests on, and the exit status is the half that moved.
           reset
           out="$(bd update "$a" "no-such-bead-zzz" --status open 2>/dev/null)"; rc=$?
           after="$(peek "$a")"
-          if [ "$rc" -eq 0 ] && [ "$after" != "$BLOCKED" ]; then
-              ok "bd update with one unresolvable id exits 0 having written the others"
+          if [ "$after" = "$BLOCKED" ] && [ "$rc" -ne 0 ]; then
+              bad "bd update with one unresolvable id now refuses the whole command (rc=$rc, after=$after). That is an IMPROVEMENT: on this bd the one-id-per-update rule in docs/bd-ledger-writes.md can be relaxed — but not for a host still on the deployed bd 1.0.4, which writes the valid id and exits 0."
+          elif [ "$after" = "$BLOCKED" ]; then
+              bad "bd update with one unresolvable id exited 0 and wrote nothing (after=$after) — the valid id was silently skipped, which no row of docs/bd-ledger-writes.md describes."
+          elif [ "$rc" -eq 0 ]; then
+              bad "bd update with one unresolvable id exits 0 again having written the others (after=$after). That is the bd <= 1.2.2 shape; docs/bd-ledger-writes.md says 1.3.0 and later exit 1, and that version split is now wrong."
           else
-              bad "bd update with one unresolvable id now exits rc=$rc (after=$after). If it refuses the whole command, that is an IMPROVEMENT and the one-id-per-update rule in docs/bd-ledger-writes.md can be dropped."
+              ok "bd update with one unresolvable id exits rc=$rc yet still writes the resolvable one — a non-zero exit is not a refusal"
           fi
 
           before_b="$(bd show "$b" --json | jq -r '.[0].status')"
