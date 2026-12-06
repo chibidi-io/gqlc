@@ -318,19 +318,8 @@ func (p *parser) parseRecordType() (*ast.RecordType, error) {
 // parseFieldTypesSpecification parses a <field types specification>.
 func (p *parser) parseFieldTypesSpecification() (*ast.FieldTypesSpecification, error) {
 	fs := &ast.FieldTypesSpecification{Pos: p.pos()}
-	if err := p.openBracket("{"); err != nil {
-		return nil, err
-	}
-	if !p.atSymbol("}") {
-		var err error
-		if fs.List, err = p.parseFieldTypeList(); err != nil {
-			return nil, err
-		}
-		if !p.atSymbol("}") {
-			return nil, p.unexpected(quoteSymbol(","), quoteSymbol("}"))
-		}
-	}
-	if err := p.closeBracket("}"); err != nil {
+	var err error
+	if fs.List, err = commaListIn(p, "{", "}", true, p.parseFieldTypeList); err != nil {
 		return nil, err
 	}
 	return fs, nil

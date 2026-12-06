@@ -121,7 +121,15 @@ func TestParseProcedureBody(t *testing.T) {
 			                          Form: regular
 		`},
 		{name: "definitions and no statement", src: "TABLE t = x", err: `1:12: syntax error: found end of input, expected <statement>`},
-		{name: "no statement", src: "COMMIT", err: `1:1: syntax error: found "COMMIT", expected <statement>`},
+		{name: "no statement", src: "COMMIT", err: `1:1: syntax error: found "COMMIT", expected AT, <binding variable definition> or <statement>`},
+		// A body opens with an optional <at schema clause> and an optional
+		// <binding variable definition block>, so where its statement block
+		// fails at its first token, what the body has not read yet is as
+		// expected as the statement (bd gqlc-ie2fj.6.36).
+		// A later statement of the block can follow neither AT nor a definition.
+		{name: "a later statement missing", src: "FINISH NEXT", err: `1:12: syntax error: found end of input, expected <statement>`},
+		{name: "a schema, then neither", src: "AT /s = FINISH", err: `1:7: syntax error: found "=", expected <binding variable definition> or <statement>`},
+		{name: "a schema, then a definition's variable alone", src: "AT /s g FINISH", err: `1:7: syntax error: found "g", expected <binding variable definition> or <statement>`},
 		{name: "property without graph", src: "PROPERTY TABLE t = x RETURN 1", err: `1:10: syntax error: found "TABLE", expected GRAPH`},
 		{name: "binding without table", src: "BINDING GRAPH g = x RETURN 1", err: `1:9: syntax error: found "GRAPH", expected TABLE`},
 	})
@@ -177,7 +185,7 @@ func TestParseProcedureSpecifications(t *testing.T) {
 			                Name: "s"
 			                Form: regular
 		`},
-		{name: "no statement", src: "", err: `1:1: syntax error: found end of input, expected <statement>`},
+		{name: "no statement", src: "", err: `1:1: syntax error: found end of input, expected AT, <binding variable definition> or <statement>`},
 	})
 	testProduction(t, (*parser).parseDataModifyingProcedureSpecification, []productionCase{
 		{name: "insert", src: "INSERT (n)", want: `
@@ -237,7 +245,7 @@ func TestParseProcedureSpecifications(t *testing.T) {
 			                  Form: regular
 		`},
 		{name: "no brace", src: "CREATE SCHEMA /s", err: `1:1: syntax error: found "CREATE", expected "{"`},
-		{name: "empty", src: "{}", err: `1:2: syntax error: found "}", expected <statement>`},
+		{name: "empty", src: "{}", err: `1:2: syntax error: found "}", expected AT, <binding variable definition> or <statement>`},
 		{name: "unclosed", src: "{ TABLE t = x", err: `1:14: syntax error: found end of input, expected <statement>`},
 		{name: "definitions only", src: "{ TABLE t = x }", err: `1:15: syntax error: found "}", expected <statement>`},
 	})
@@ -1657,7 +1665,15 @@ func TestAtRootSchemaThenDefinition(t *testing.T) {
 			        Primary: AmbientLinearQueryAndPrimitiveResult @1:24
 			          Result: FinishStatement @1:24
 		`},
-		{name: "a schema named GRAPH, then = with no definition", src: "AT / GRAPH = g FINISH", err: `1:12: syntax error: found "=", expected <statement>`},
+		// After / GRAPH read as a schema, the root reading would have taken
+		// GRAPH as a definition's, so its variable is as expected there.
+		{name: "a schema named GRAPH, then = with no definition", src: "AT / GRAPH = g FINISH", err: `1:12: syntax error: found "=", expected <binding variable>, <binding variable definition> or <statement>`},
+		// g is the root reading's variable, which fails later, at FINISH, so the
+		// error does not name <binding variable> for it (review of PR #3307).
+		{name: "a schema named GRAPH, then a variable with no initializer", src: "AT / GRAPH g FINISH", err: `1:12: syntax error: found "g", expected <binding variable definition> or <statement>`},
+		{name: "a schema named TABLE, then neither", src: "AT / TABLE = x FINISH", err: `1:12: syntax error: found "=", expected <binding variable>, <binding variable definition> or <statement>`},
+		{name: "a delimited schema named GRAPH, then neither", src: `AT /"GRAPH" = g FINISH`, err: `1:13: syntax error: found "=", expected <binding variable definition> or <statement>`},
+		{name: "a schema in a directory, then neither", src: "AT /d/GRAPH = g FINISH", err: `1:13: syntax error: found "=", expected <binding variable definition> or <statement>`},
 	})
 }
 

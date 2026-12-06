@@ -131,8 +131,8 @@ type sourceFacts struct {
 	// funcs maps each other top-level function and method to its file, for
 	// the lexical functions areas register.
 	funcs map[string]string
-	// unimplemented maps each name passed to unimplemented, or set as an
-	// ErrUnimplemented's Production, to the files that pass it.
+	// unimplemented maps each name set as an ErrUnimplemented's Production
+	// to the files that set it.
 	unimplemented map[string][]string
 	// problems are uses the gate cannot read: a name that is not a literal.
 	problems []string
@@ -192,12 +192,7 @@ func (s *sourceFacts) read(fset *gotoken.FileSet, file string, f *goast.File) {
 			}
 		}
 		goast.Inspect(d, func(n goast.Node) bool {
-			switch n := n.(type) {
-			case *goast.CallExpr:
-				if sel, ok := n.Fun.(*goast.SelectorExpr); ok && sel.Sel.Name == "unimplemented" && len(n.Args) == 1 {
-					s.name(fset, file, n.Args[0])
-				}
-			case *goast.CompositeLit:
+			if n, ok := n.(*goast.CompositeLit); ok {
 				if id, ok := n.Type.(*goast.Ident); ok && id.Name == "ErrUnimplemented" {
 					s.compositeName(fset, file, n)
 				}
@@ -394,14 +389,11 @@ func (s *sourceFacts) compositeName(fset *gotoken.FileSet, file string, n *goast
 	}
 }
 
-// name records the production a call to unimplemented names. The helper's own
-// body passes its parameter through, which is the one non-literal allowed.
+// name records the production an ErrUnimplemented in file names, which must be
+// a string literal.
 func (s *sourceFacts) name(fset *gotoken.FileSet, file string, e goast.Expr) {
 	lit, ok := e.(*goast.BasicLit)
 	if !ok || lit.Kind != gotoken.STRING {
-		if id, isIdent := e.(*goast.Ident); isIdent && id.Name == "name" && file == "parser.go" {
-			return
-		}
 		s.problems = append(s.problems, fmt.Sprintf("%s: the production must be a string literal", fset.Position(e.Pos())))
 		return
 	}
@@ -434,12 +426,12 @@ const (
 	rulePartition      = "partition.tsv names every ISO production once"
 	ruleAreas          = "the registered areas are the partition's"
 	ruleAreaFiles      = "no source file is registered by two areas"
-	ruleLiteral        = "names passed to unimplemented are string literals"
+	ruleLiteral        = "an ErrUnimplemented names its production with a string literal"
 	ruleFuncName       = "parse functions are named after productions"
 	ruleFuncFile       = "a parse function lives in its production's area"
 	ruleFuncCollision  = "no two productions give one parse function name"
 	ruleUnimplFile     = "every source file belongs to an area"
-	ruleUnimplOwner    = "unimplemented names a production of the calling file's area"
+	ruleUnimplOwner    = "an ErrUnimplemented names a production of its file's area"
 	ruleReadingProse   = "readings are of prose-only productions"
 	ruleReadingOnce    = "a production has one reading"
 	ruleReadingOwner   = "a reading is registered by its production's area"
@@ -545,7 +537,7 @@ func checkUnimplemented(in gateInput, add addFunc) {
 				continue
 			}
 			if in.owner[name] != area {
-				add(ruleUnimplOwner, "%s: unimplemented(%q): area %s does not own that production; call the owner's parse function instead (doc.go)", file, name, area)
+				add(ruleUnimplOwner, "%s: ErrUnimplemented{Production: %q}: area %s does not own that production; call the owner's parse function instead (doc.go)", file, name, area)
 			}
 		}
 	}
@@ -889,7 +881,7 @@ func TestGateRules(t *testing.T) {
 }
 
 // TestSourceFactsRead holds the source reader to what the gate's rules
-// consume: parse functions, other functions, unimplemented names, non-literal
+// consume: parse functions, other functions, ErrUnimplemented names, non-literal
 // names, and Test functions.
 func TestSourceFactsRead(t *testing.T) {
 	fset := gotoken.NewFileSet()
@@ -900,8 +892,8 @@ func TestSourceFactsRead(t *testing.T) {
 	}
 	s := newSourceFacts()
 	s.read(fset, "x.go", parse("x.go", `package parser
-func (p *parser) parseX() error { return p.unimplemented("x") }
-func (p *parser) parseY() error { n := "y"; return p.unimplemented(n) }
+func (p *parser) parseX() error { return ErrUnimplemented{Production: "x"} }
+func (p *parser) parseY() error { n := "y"; return ErrUnimplemented{Production: n} }
 func scanZ() {}
 func (lx *lexer) scanW() {}
 var _ = ErrUnimplemented{Production: "v"}

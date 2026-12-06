@@ -295,17 +295,33 @@ func TestDelimitedIdentifierRefusals(t *testing.T) {
 				DIRECTED EDGE TYPE @"E" :R CONNECTING (a -> b) }`,
 			gql.ErrNoEscapeIdentifier,
 		},
-		// The LABEL spelling is a SEPARATE read from every other label row above.
-		// <label set phrase> has three alternatives and only `LABEL
-		// <label name>` reaches <label set specification>'s single-name branch; `:A` and `:A&B` both
-		// route through labelSetSpecification's loop instead. So the four label
-		// rows above all exercise the loop, and reverting the single-name branch to
-		// GetText() left the entire module suite green. This row is the one that
-		// reds it.
+		// The LABEL spelling is a separate branch of the lowering. Under <label
+		// set phrase>, `LABEL <label name>` is an alternative of its own, which
+		// internal/gql/parser gives as *ast.LabelSetPhraseLabel, and isoLabelSet
+		// (lower.go) reads that case apart from `:A`, `IS A` and `LABELS A&B`,
+		// which carry a <label set specification>.
+		//
+		// The no-escape row below does not reach that branch:
+		// ErrNoEscapeIdentifier is raised by internal/gql/parser and only
+		// rewrapped by the lowering (parserError), so it holds whatever
+		// isoLabelSet does. The empty-label rows after it are the ones that pin
+		// the branch, because ErrEmptyIdentifier is the lowering's own refusal
+		// (identName): with the LABEL case taking p.Name.Name raw, both resolve
+		// to a node type with an empty label and no error (bd gqlc-ie2fj.4.2).
 		{
 			"a no-escape label in the LABEL spelling",
 			`CREATE PROPERTY GRAPH TYPE T AS { NODE TYPE N (LABEL @"A") }`,
 			gql.ErrNoEscapeIdentifier,
+		},
+		{
+			"an empty double-quoted label in the LABEL spelling",
+			`CREATE PROPERTY GRAPH TYPE T AS { NODE TYPE N (LABEL "") }`,
+			gql.ErrEmptyIdentifier,
+		},
+		{
+			"an empty accent-quoted label in the LABEL spelling",
+			"CREATE PROPERTY GRAPH TYPE T AS { NODE TYPE N (LABEL ``) }",
+			gql.ErrEmptyIdentifier,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

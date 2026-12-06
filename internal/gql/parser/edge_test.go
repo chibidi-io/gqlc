@@ -355,7 +355,11 @@ func TestEdgeTypePattern(t *testing.T) {
 			        Form: regular
 		`},
 		{name: "no arc", src: `(a)(b)`, err: `1:4: syntax error: found "(", expected "-[", "<-[" or "~["`},
-		{name: "unclosed reference", src: `(a`, err: `1:2: syntax error: found "a", expected <node type filler>`},
+		{name: "unclosed reference", src: `(a`, err: `1:3: syntax error: found end of input, expected ")"`},
+		// A lone regular identifier that no filler can start with is the alias,
+		// so what follows it is held to the ")" (bd gqlc-ie2fj.6.34).
+		{name: "alias then a label set", src: `(a :L)-[:E]->(b)`, err: `1:4: syntax error: found ":", expected ")"`},
+		{name: "alias then a word", src: `(a b)-[:E]->(b)`, err: `1:4: syntax error: found "b", expected ")"`},
 		{name: "not a reference", src: `a`, err: `1:1: syntax error: found "a", expected "("`},
 		{name: "arc closed the wrong way", src: `(a)-[=>]-(b)`, err: `1:8: syntax error: found "]-", expected "]->"`},
 		{name: "delimited alias is not a regular identifier", src: `("a")-[=>]->(b)`, err: `1:2: syntax error: found "\"a\"", expected <node type filler>`},
