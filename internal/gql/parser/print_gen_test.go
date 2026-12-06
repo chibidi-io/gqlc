@@ -104,11 +104,11 @@ func (g *gen) schemaPath() string {
 	return g.from("schema path", "/s", "/a/b/c", "/`odd dir`/x")
 }
 
-// schemaReference draws a <schema reference>. The root, /, is left out: before
-// a non-reserved word such as GRAPH it reads as a path into a schema of that
-// name, which no generator can tell from what follows.
+// schemaReference draws a <schema reference>, the root, /, among them: before
+// a binding variable definition AT / reads as the root (bd gqlc-ie2fj.5.10,
+// rootThenBindingVariableDefinition).
 func (g *gen) schemaReference() string {
-	return g.from("schema reference", "/s", "/a/b/c", "../s", "../../s", "/`odd dir`/x", "HOME_SCHEMA", "CURRENT_SCHEMA", ".")
+	return g.from("schema reference", "/", "/s", "/a/b/c", "../s", "../../s", "/`odd dir`/x", "HOME_SCHEMA", "CURRENT_SCHEMA", ".")
 }
 
 // --- literals ---
