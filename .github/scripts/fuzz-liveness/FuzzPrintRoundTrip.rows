@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Liveness rows for FuzzPrintRoundTrip (internal/gql/parser), run by `just
+# fuzz-liveness FuzzPrintRoundTrip`: each row plants one defect in the AST
+# printer (internal/gql/ast/print.go) with sed, in a scratch copy of HEAD, and
+# asks whether the harness reports it. The protocol and the verdicts are
+# driver.sh's; the recorded run, with every row's diff, is
+# docs/mutation/fuzz-liveness-FuzzPrintRoundTrip.md.
+#
+# R2's condition is FuzzParseProgram's: an identifier holding J, which the
+# driver re-checks no seed of this target meets before it fuzzes.
+set -euo pipefail
+
+# SC1091: `just lint-hooks` runs shellcheck without -x, so it cannot follow the
+# source; driver.sh is linted in its own right by the same sweep.
+# shellcheck source=driver.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/driver.sh"
+
+printer=internal/gql/ast/print.go
+seeds="go test -count=1 -run '^FuzzPrintRoundTrip\$' ./internal/gql/parser"
+# Expanded by driver.sh's `bash -c` in the copy, not here.
+# shellcheck disable=SC2016
+fuzz='just fuzz FuzzPrintRoundTrip "$LIVENESS_BUDGET"'
+# The site R2 and R3 plant on: the spelling of every identifier printed.
+ident='s/^func identifierText(n \*Identifier) string {$/&\n\tif strings.Contains(n.Name, "J") {\n\t\tPLANT\n\t}/'
+timeImport='s/^\t"strings"$/&\n\t"time"/'
+
+liveness_begin FuzzPrintRoundTrip internal/gql/parser
+
+liveness_control C1 "$seeds"
+liveness_control C2 "$fuzz"
+
+# R1 property round trip, seed-reach: IMPLIES is printed as =>, which reads
+# back as the other spelling. Seeds hold node types with an <implies>.
+liveness_row R1 "$printer" \
+    's/^\t\tp\.kw("IMPLIES")$/\t\tp.kw("=>")/' \
+    'property round trip' property "$seeds"
+
+# R2 mutation-reach: an identifier holding J is printed with a character too
+# many, so it reads back as another name.
+liveness_row R2 "$printer" \
+    "${ident/PLANT/return n.Name + \"_\"}" \
+    'property round trip' fuzz "$fuzz"
+
+# R3 slow call: R2's condition, sleeping 7 s: past Guard's 2 s limit and short
+# of its 10 s watchdog.
+liveness_row R3 "$printer" \
+    "${ident/PLANT/time.Sleep(7 * time.Second)}
+$timeImport" \
+    'fuzzkit\.Guard: slow input: the call took 7\.' fuzz "$fuzz"
+
+liveness_end

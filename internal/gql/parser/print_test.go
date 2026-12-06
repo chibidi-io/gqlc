@@ -1,12 +1,18 @@
 package parser_test
 
 import (
+	goast "go/ast"
+	goparser "go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"pgregory.net/rapid"
 
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
 	"github.com/chibidi-io/gqlc/internal/gql/parser"
 )
 
@@ -103,4 +109,77 @@ func TestPrintRoundTripGenerated(t *testing.T) {
 			})
 		})
 	}
+}
+
+// FuzzPrintRoundTrip holds every input that parses to the property, under the
+// same bounds as FuzzParseProgram: inputs over fuzzkit.MaxInput are skipped,
+// and the parse, print and re-parse together run under fuzzkit.Guard's
+// fuzzLimit. It is seeded as FuzzParseProgram is, from the .gql files, the
+// committed corpora and the blow-up rows, and also from the source of every
+// per-production test row and every program of printForms. An input that does
+// not parse is skipped: FuzzParseProgram holds those to their own properties.
+func FuzzPrintRoundTrip(f *testing.F) {
+	fuzzkit.SeedFiles(f, gqlSeedGlobs...)
+	seedCorpora(f, committedCorpora...)
+	for _, r := range blowUps {
+		f.Add(r.src(seedSize))
+	}
+	for _, src := range rowSources(f) {
+		f.Add(src)
+	}
+	for _, src := range printForms {
+		f.Add(src)
+	}
+	f.Fuzz(func(t *testing.T, src string) {
+		fuzzkit.Skip(t, []byte(src))
+		var problem string
+		fuzzkit.Guard(t, fuzzLimit, func() {
+			if prog, err := parser.ParseProgram([]byte(src)); err == nil {
+				problem = parser.ProgramRoundTripProblem(prog)
+			}
+		})
+		if problem != "" {
+			t.Fatal("property round trip: " + problem)
+		}
+	})
+}
+
+// rowSources returns the src of every per-production test row in this
+// package's test files: each string literal given as a src field. Most are no
+// whole program, but each holds a shape of the grammar for the fuzzer to grow
+// one from.
+func rowSources(f *testing.F) []string {
+	f.Helper()
+	files, err := filepath.Glob("*_test.go")
+	if err != nil {
+		f.Fatal(err)
+	}
+	var out []string
+	fset := token.NewFileSet()
+	for _, name := range files {
+		file, err := goparser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			f.Fatal(err)
+		}
+		goast.Inspect(file, func(n goast.Node) bool {
+			kv, ok := n.(*goast.KeyValueExpr)
+			if !ok {
+				return true
+			}
+			key, ok := kv.Key.(*goast.Ident)
+			lit, isLit := kv.Value.(*goast.BasicLit)
+			if ok && isLit && key.Name == "src" && lit.Kind == token.STRING {
+				if v, err := strconv.Unquote(lit.Value); err == nil && strings.TrimSpace(v) != "" {
+					out = append(out, v)
+				}
+			}
+			return true
+		})
+	}
+	// Measured 2026-12-06: the test files hold more than 2000 rows with a
+	// literal src. Far fewer means the reading went wrong.
+	if len(out) < 1000 {
+		f.Fatalf("found only %d row sources; the reading of the test files has gone wrong", len(out))
+	}
+	return out
 }
