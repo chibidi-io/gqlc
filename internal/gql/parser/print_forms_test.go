@@ -203,6 +203,9 @@ var printForms = []string{
 	"USE g MATCH (a) USE h MATCH (b) RETURN b",
 	"USE g LIMIT 1 FINISH",
 	"MATCH (a) RETURN a ORDER BY a OFFSET 1 LIMIT 2",
+	"USE ..s/g RETURN 1",
+	"CREATE GRAPH TYPE t AS COPY OF ..s/t",
+	"USE ../../s/g RETURN 1",
 }
 
 // unreachableNodes are the node types no whole program holds, each with the

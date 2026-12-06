@@ -19,16 +19,15 @@ func (n *AbsoluteDirectoryPath) printTo(p *printer) {
 	p.opt(n.Path)
 }
 
-// The tree does not record whether a single double period was followed by a
-// solidus (../s and ..s read alike), so the closing solidus is written
-// whenever it may be: after more than one double period, where it is
-// required, and before a simple directory path.
+// The closing solidus is written as the tree records it (Solidus): always
+// after more than one double period, and after one only where the source
+// wrote gqlc's ../ rather than ISO's .. (ast ref.go).
 func (n *RelativeDirectoryPath) printTo(p *printer) {
 	p.kw("..")
 	for range n.Parents - 1 {
 		p.kw("/", "..")
 	}
-	p.kwIf(n.Parents > 1 || n.Path != nil, "/")
+	p.kwIf(n.Solidus, "/")
 	p.opt(n.Path)
 }
 
