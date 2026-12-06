@@ -11,9 +11,9 @@ import (
 // statements in it, so the schema layer reads them off this tree.
 //
 // The error, when there is one, is the first the parse meets in source order:
-// a *SyntaxError, possibly carrying one of this package's sentinels in Err, or
-// an ErrUnimplemented naming the ISO production the input reached before its
-// parse function was written. An Option that is out of range is an error
+// a *SyntaxError, possibly carrying one of this package's sentinels in Err.
+// ErrUnimplemented is part of the contract (ADR 0052 decision 1), but with
+// every ISO production implemented no parse returns it. An Option that is out of range is an error
 // before anything is parsed.
 func ParseProgram(src []byte, opts ...Option) (*ast.GQLProgram, error) {
 	p, err := newParser(src, opts)
@@ -342,15 +342,6 @@ func production(name string) string { return "<" + name + ">" }
 func (p *parser) unexpected(expected ...string) error {
 	t := p.tok()
 	return &SyntaxError{Pos: t.pos, Found: t.describe(), Expected: expected}
-}
-
-// unimplemented returns the ErrUnimplemented for the ISO production named name,
-// at the current token. A stub returns it; so does a parse function for an
-// alternative it does not parse yet. The production gate reads the names passed
-// here (gate_test.go), so name must be a string literal spelling the production
-// exactly as ISO does.
-func (p *parser) unimplemented(name string) error { //nolint:unused // the stub protocol (doc.go): no production is absent once area QLIN lands, and a new one is stubbed with this first
-	return ErrUnimplemented{Production: name, Pos: p.pos()}
 }
 
 // unexpectedAhead returns a *SyntaxError at the token n places ahead, as

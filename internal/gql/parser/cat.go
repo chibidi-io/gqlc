@@ -7,10 +7,7 @@ import (
 // Area CAT, bead gqlc-ie2fj.6.3.
 //
 // Laid down by the foundation (gqlc-ie2fj.2.1), generated from ISO's BNF and the
-// area partition. Area CAT owns this file. Each stub below is a production
-// another area calls, and returns ErrUnimplemented until area CAT writes it;
-// area CAT replaces the stubs and adds a parse function for each of its other
-// productions here (doc.go).
+// area partition. Area CAT owns this file (doc.go).
 
 // The foundation wrote the productions below so that ParseProgram reads the
 // catalog statements the schema parser reads today, in ISO's shape, and hands

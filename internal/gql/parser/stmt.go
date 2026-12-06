@@ -13,8 +13,7 @@ import (
 // reach value expressions and so query expressions. parseGraphExpression only
 // decides which alternative opens at the current token (graphExpressionAhead)
 // and calls its parse function, so LIKE CURRENT_GRAPH, LIKE /s/g and LIKE
-// VARIABLE x report those areas' productions as unimplemented until they land,
-// and LIKE g parses today.
+// VARIABLE x are parsed by those areas' code.
 
 // parseCreateGraphTypeStatement parses a <create graph type statement>:
 //

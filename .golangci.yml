@@ -288,13 +288,6 @@ linters:
         text: "`(?i:labeled|normalized|normalize)` is a misspelling"
         linters:
           - misspell
-      # A stub parse function returns nil and ErrUnimplemented until its area
-      # writes it (internal/gql/parser/doc.go), so its node result is always nil
-      # by design. The finding disappears from each function as it is written.
-      - path: internal/gql/parser/
-        text: "result 0 .* is always nil"
-        linters:
-          - unparam
 
 issues:
   # golangci-lint keeps ONE issue per source line by default and says nothing

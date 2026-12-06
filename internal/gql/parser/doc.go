@@ -22,7 +22,10 @@
 //     Err may carry a sentinel: ErrIdentifierEscape, ErrNoEscapeIdentifier,
 //     ErrTooDeep, ErrPathTooLong.
 //   - ErrUnimplemented for input that reaches an ISO production whose parse
-//     function is not written yet, naming the production.
+//     function is not written yet, naming the production. Every production is
+//     implemented now, so no parse returns one; a production added later
+//     returns ErrUnimplemented{Production: "<its ISO name>", Pos: p.pos()}
+//     until it is written, and the gate counts it absent.
 //
 // # Parse functions
 //
@@ -48,7 +51,6 @@
 //   - errors (parser.go, errors.go): unexpected(expected...) for a *SyntaxError
 //     at the current token, unexpectedAhead for one at a token looked at ahead,
 //     with production(name) and quoteSymbol(sym) to spell what was expected;
-//     unimplemented(name) for an ErrUnimplemented;
 //   - names and variables (names.go): parseIdentifier, parseRegularIdentifier,
 //     the name wrappers (parseGraphTypeName, parseLabelName, parseGraphName and
 //     the rest), the variables (parseBindingVariable, parseElementVariable and
@@ -105,17 +107,8 @@
 //
 // Tests use testProduction (helpers_test.go): a table of source text and
 // either the golden tree, as ast.Dump prints it, or the exact error text, whose
-// line:col pins the position. A row may expect its own area's ErrUnimplemented
-// but not another area's, which would go red when that area lands. A row whose
-// parse runs on into another area sets pending, naming the stops it reaches
-// when written, at their positions, and states its eventual result. While
-// nothing pending names has landed the parse must stop at one of them; once
-// one has, it may stop at any stub still absent further along, another area's
-// or back in its own, since that is decided by code its author did not write;
-// it never passes by stopping at a landed stub (productionCase). So a landing
-// in any order moves a row's stop further along its chain or to its eventual
-// result, and either is accepted with no edit to the row, provided the areas
-// on its path parse what ISO says, which is what the eventual result states.
+// line:col pins the position. Exactly one of the two is set, and no row may
+// expect or reach an ErrUnimplemented (productionCase).
 //
 // # Value expressions
 //
@@ -197,13 +190,9 @@
 // the other test files that are not an area's.
 //
 // The foundation laid every area's files down as stubs, generated from ISO's
-// BNF and the partition. A stub parse function exists for each production that
-// another area calls, and returns ErrUnimplemented; an area calls another's
-// productions through those functions, and they start working when that area
-// lands. The program path, <GQL-program> down to the dispatch between
-// catalog-modifying, data-modifying and query statements, is written already,
-// in the files of the areas that own it (PROG, PROC, CAT, QRES); those areas
-// replace its stubs, not its structure.
+// BNF and the partition: a stub parse function for each production another
+// area called, returning ErrUnimplemented until its area landed. Every area has
+// landed, and no stub is left.
 //
 // # The ISO production gate
 //
@@ -218,10 +207,10 @@
 //     its name, bead, source files and absent-count ratchet. The registered
 //     areas must be exactly the partition's.
 //   - Whether a production is implemented is derived from the source, not
-//     declared: it is implemented when its parse function exists and no source
-//     file calls unimplemented with its name. Area F's lexical productions count
-//     as implemented by the lexer when lexicalProductions in lexer_test.go has a
-//     case for them.
+//     declared: it is implemented when its parse function exists and no
+//     source file builds an ErrUnimplemented naming it. Area F's lexical
+//     productions count as implemented by the lexer when lexicalProductions
+//     in lexer_test.go has a case for them.
 //   - A production whose text lies inside one token, such as <exponent> or
 //     <escaped tab>, is implemented as a lexical function, a plain function or
 //     lexer method rather than a parse method. It counts when registered with
@@ -244,15 +233,13 @@
 //     own test file, and it prints the new count and what is still absent. The
 //     ratchets head to zero.
 //   - A parse function must live in a source file of the area that owns its
-//     production, and a name passed to unimplemented must be a production the
-//     calling file's area owns. To reach another area's production, call its
-//     parse function, which reports itself unimplemented until written.
+//     production, and an ErrUnimplemented must name a production its file's
+//     area owns. To reach another area's production, call its parse function.
 //
 // The gate's rules are one function, checkGate, and TestGateRules gives each
 // rule a synthetic violator, so none can pass over nothing.
 //
-// To fill in an area: replace the stubs in its source file, add a parse
-// function per production, register its expression rules, readings and
-// lexical functions if it has any, add its tests to its test file, run the
-// gate, and set the ratchet to the count the gate prints.
+// To add a production: add its parse function in its owner's source file,
+// register its expression rules, reading or lexical function if it has one,
+// add its rows to the owner's test file, and run the gate.
 package parser
