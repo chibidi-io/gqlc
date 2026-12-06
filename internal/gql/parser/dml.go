@@ -572,6 +572,9 @@ func (p *parser) setAllPropertiesItemAfter(pos ast.Pos, v *ast.BindingVariableRe
 			return nil, err
 		}
 		item.Properties = props
+		if !p.atSymbol("}") {
+			return nil, p.unexpected(quoteSymbol(","), quoteSymbol("}"))
+		}
 	}
 	if err := p.closeBracket("}"); err != nil {
 		return nil, err

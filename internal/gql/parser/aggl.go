@@ -372,6 +372,9 @@ func (p *parser) parsePathValueConstructorByEnumeration() (*ast.PathValueConstru
 	if err != nil {
 		return nil, err
 	}
+	if !p.atSymbol("]") {
+		return nil, p.unexpected(quoteSymbol(","), quoteSymbol("]"))
+	}
 	if err := p.closeBracket("]"); err != nil {
 		return nil, err
 	}
@@ -640,18 +643,33 @@ func (p *parser) parseListValueConstructorByEnumeration() (*ast.ListValueConstru
 			return nil, err
 		}
 	}
+	if c.Elements, err = p.bracketedListElementList(); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// bracketedListElementList reads an optional <list element list> between
+// brackets, and returns nil for none. After an element "," is as valid as the
+// closing bracket (bd gqlc-ie2fj.6.31.1).
+func (p *parser) bracketedListElementList() (*ast.ListElementList, error) {
 	if err := p.openBracket("["); err != nil {
 		return nil, err
 	}
+	var list *ast.ListElementList
 	if !p.atSymbol("]") {
-		if c.Elements, err = p.parseListElementList(); err != nil {
+		var err error
+		if list, err = p.parseListElementList(); err != nil {
 			return nil, err
+		}
+		if !p.atSymbol("]") {
+			return nil, p.unexpected(quoteSymbol(","), quoteSymbol("]"))
 		}
 	}
 	if err := p.closeBracket("]"); err != nil {
 		return nil, err
 	}
-	return c, nil
+	return list, nil
 }
 
 // parseListElementList parses a <list element list>: list elements separated
@@ -700,6 +718,9 @@ func (p *parser) parseFieldsSpecification() (*ast.FieldsSpecification, error) {
 		var err error
 		if s.Fields, err = p.parseFieldList(); err != nil {
 			return nil, err
+		}
+		if !p.atSymbol("}") {
+			return nil, p.unexpected(quoteSymbol(","), quoteSymbol("}"))
 		}
 	}
 	if err := p.closeBracket("}"); err != nil {

@@ -1019,6 +1019,7 @@ func TestParseSetStatement(t *testing.T) {
 		},
 		{name: "unclosed", src: "n = {", err: "1:6: syntax error: found end of input, expected <property name>"},
 		{name: "no braces", src: "n = v", err: `1:5: syntax error: found "v", expected "{"`},
+		{name: "pairs need a comma", src: "n = {a: 1 b: 2}", err: `1:11: syntax error: found "b", expected "," or "}"`},
 		{name: "one level deep", src: "n = {}", opts: []Option{MaxDepth(1)}, want: `
 			SetAllPropertiesItem @1:1
 			  Variable: BindingVariableReference @1:1

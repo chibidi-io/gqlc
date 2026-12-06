@@ -1319,7 +1319,7 @@ func TestParseVariableScopeClause(t *testing.T) {
 		{name: "unclosed", src: "(", err: `1:2: syntax error: found end of input, expected <binding variable>`},
 		{
 			name: "no comma", src: "(a b)",
-			err: `1:4: syntax error: found "b", expected ")"`,
+			err: `1:4: syntax error: found "b", expected "," or ")"`,
 		},
 		{name: "not a paren", src: "{}", err: `1:1: syntax error: found "{", expected "("`},
 	})
@@ -1377,7 +1377,7 @@ func TestParseNamedProcedureCall(t *testing.T) {
 		},
 		{
 			name: "unclosed", src: "p(1",
-			err: `1:4: syntax error: found end of input, expected ")"`,
+			err: `1:4: syntax error: found end of input, expected "," or ")"`,
 		},
 	})
 }

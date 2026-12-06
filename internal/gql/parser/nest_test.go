@@ -76,7 +76,7 @@ func TestParseNestedGraphTypeSpecification(t *testing.T) {
 			              Form: regular
 		`},
 		{name: "no comma after the last", src: "{(a), }", err: `1:7: syntax error: found "}", expected <element type specification>`},
-		{name: "elements need a comma", src: "{(a) (b)}", err: `1:6: syntax error: found "(", expected "}"`},
+		{name: "elements need a comma", src: "{(a) (b)}", err: `1:6: syntax error: found "(", expected "," or "}"`},
 		{name: "the brace counts toward the depth", src: "{(a)}", opts: []Option{MaxDepth(1)}, err: `1:2: syntax error: brackets nested too deep: found "("`},
 	})
 	testProduction(t, (*parser).parseGraphTypeSpecificationBody, []productionCase{

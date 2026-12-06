@@ -517,13 +517,13 @@ func TestParsePathValueConstructor(t *testing.T) {
 		{name: "empty", src: "PATH[]", err: `1:6: syntax error: found "]", expected <value expression primary>`},
 		{name: "edge without node", src: "PATH[a, e]", err: `1:10: syntax error: found "]", expected ","`},
 		{name: "trailing comma", src: "PATH[a,]", err: `1:8: syntax error: found "]", expected <value expression primary>`},
-		{name: "element is a primary", src: "PATH[a || b]", err: `1:8: syntax error: found "||", expected "]"`},
+		{name: "element is a primary", src: "PATH[a || b]", err: `1:8: syntax error: found "||", expected "," or "]"`},
 		{name: "no bracket", src: "PATH a", err: `1:6: syntax error: found "a", expected "["`},
 		{name: "no keyword", src: "[a]", err: `1:1: syntax error: found "[", expected PATH`},
 		{name: "the bracket counts toward the depth", src: "PATH[[a]]", opts: []Option{MaxDepth(1)}, err: `1:6: syntax error: brackets nested too deep: found "["`},
 	})
 	testProduction(t, (*parser).parsePathValueConstructorByEnumeration, []productionCase{
-		{name: "unclosed", src: "PATH[a", err: `1:7: syntax error: found end of input, expected "]"`},
+		{name: "unclosed", src: "PATH[a", err: `1:7: syntax error: found end of input, expected "," or "]"`},
 	})
 	testProduction(t, (*parser).parsePathElementList, []productionCase{
 		{name: "start and a step", src: "a, e, b", want: `
@@ -822,8 +822,8 @@ func TestParseListValueConstructor(t *testing.T) {
 		`},
 		{name: "trailing comma", src: "[a,]", err: `1:4: syntax error: found "]", expected <value expression primary>`},
 		{name: "leading comma", src: "[, a]", err: `1:2: syntax error: found ",", expected <value expression primary>`},
-		{name: "missing comma", src: "[a b]", err: `1:4: syntax error: found "b", expected "]"`},
-		{name: "unclosed", src: "[a", err: `1:3: syntax error: found end of input, expected "]"`},
+		{name: "missing comma", src: "[a b]", err: `1:4: syntax error: found "b", expected "," or "]"`},
+		{name: "unclosed", src: "[a", err: `1:3: syntax error: found end of input, expected "," or "]"`},
 		{name: "the bracket counts toward the depth", src: "[[[a]]]", opts: []Option{MaxDepth(2)}, err: `1:3: syntax error: brackets nested too deep: found "["`},
 	})
 	testProduction(t, (*parser).parseListValueConstructorByEnumeration, []productionCase{
@@ -966,7 +966,7 @@ func TestParseRecordConstructor(t *testing.T) {
 		{name: "no name", src: "{: b}", err: `1:2: syntax error: found ":", expected <field name>`},
 		{name: "keyword alone", src: "RECORD", err: `1:7: syntax error: found end of input, expected "{"`},
 		{name: "neither RECORD nor a brace", src: "(a: b)", err: `1:1: syntax error: found "(", expected RECORD or "{"`},
-		{name: "unclosed", src: "{a: b", err: `1:6: syntax error: found end of input, expected "}"`},
+		{name: "unclosed", src: "{a: b", err: `1:6: syntax error: found end of input, expected "," or "}"`},
 		{name: "the brace counts toward the depth", src: "{a: {b: c}}", opts: []Option{MaxDepth(1)}, err: `1:5: syntax error: brackets nested too deep: found "{"`},
 	})
 	testProduction(t, (*parser).parseFieldsSpecification, []productionCase{

@@ -964,6 +964,9 @@ func (p *parser) parseElementPropertySpecification() (*ast.ElementPropertySpecif
 	if err != nil {
 		return nil, err
 	}
+	if !p.atSymbol("}") {
+		return nil, p.unexpected(quoteSymbol(","), quoteSymbol("}"))
+	}
 	if err := p.closeBracket("}"); err != nil {
 		return nil, err
 	}

@@ -22,6 +22,9 @@ func (p *parser) parseNestedGraphTypeSpecification() (*ast.NestedGraphTypeSpecif
 	if err != nil {
 		return nil, err
 	}
+	if !p.atSymbol("}") {
+		return nil, p.unexpected(quoteSymbol(","), quoteSymbol("}"))
+	}
 	if err := p.closeBracket("}"); err != nil {
 		return nil, err
 	}

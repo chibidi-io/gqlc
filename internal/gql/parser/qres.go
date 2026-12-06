@@ -506,6 +506,9 @@ func (p *parser) parseVariableScopeClause() (*ast.VariableScopeClause, error) {
 		if clause.Variables, err = p.parseBindingVariableReferenceList(); err != nil {
 			return nil, err
 		}
+		if !p.atSymbol(")") {
+			return nil, p.unexpected(quoteSymbol(","), quoteSymbol(")"))
+		}
 	}
 	if err := p.closeBracket(")"); err != nil {
 		return nil, err
@@ -545,6 +548,9 @@ func (p *parser) parseNamedProcedureCall() (*ast.NamedProcedureCall, error) {
 	if !p.atSymbol(")") {
 		if call.Arguments, err = p.parseProcedureArgumentList(); err != nil {
 			return nil, err
+		}
+		if !p.atSymbol(")") {
+			return nil, p.unexpected(quoteSymbol(","), quoteSymbol(")"))
 		}
 	}
 	if err = p.closeBracket(")"); err != nil {

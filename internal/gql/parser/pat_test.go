@@ -1921,6 +1921,7 @@ func TestPATElementPropertySpecification(t *testing.T) {
 	testProduction(t, (*parser).parseElementPropertySpecification, []productionCase{
 		{name: "empty", src: "{}", err: "1:2: syntax error: found \"}\", expected <property name>"},
 		{name: "missing brace", src: "k: 1", err: "1:1: syntax error: found \"k\", expected \"{\""},
+		{name: "unclosed", src: "{k: 1", err: "1:6: syntax error: found end of input, expected \",\" or \"}\""},
 	})
 }
 
