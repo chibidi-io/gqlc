@@ -101,7 +101,7 @@ jobs:
       # gqlc-l45j). Two caches, two keys: analysis facts rotate per run, the
       # binary rotates per pinned version.
       - name: golangci-lint analysis cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .bin/golangci-cache
           key: golangci-${{ runner.os }}-${{ hashFiles('go.sum', '.golangci.yml') }}-${{ github.run_id }}
