@@ -1806,7 +1806,14 @@ check-golangci-formatters-report: ensure-golangci
     probe="$(mktemp -d "{{ scratch_root }}/gqlc-fmtprobe-XXXXXX")"
     trap 'rm -rf "${probe}"' EXIT
     cp {{ quote(justfile_directory() + "/.golangci.yml") }} "${probe}/.golangci.yml"
-    printf 'module gqlcfmtprobe\n\ngo 1.25\n' >"${probe}/go.mod"
+    # The probe's go and toolchain lines are the repository's own. A literal
+    # 'go 1.25' named no downloadable toolchain (releases are go1.25.0), so a
+    # host whose system go is older tried GOTOOLCHAIN=auto on it and lint
+    # failed before probing anything (bd gqlc-kxc22).
+    {
+      printf 'module gqlcfmtprobe\n\n'
+      grep -E '^(go|toolchain)[[:space:]]' {{ quote(justfile_directory() + "/go.mod") }}
+    } >"${probe}/go.mod"
 
     # The pristine file. It carries a package comment and a doc comment on the
     # one exported symbol because .golangci.yml runs revive, and a control that
