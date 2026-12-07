@@ -4,8 +4,8 @@ go 1.27.4
 
 require (
 	github.com/jackc/pgx/v5 v5.10.0
-	github.com/neo4j/neo4j-go-driver/v5 v5.28.4
-	github.com/neo4j/neo4j-go-driver/v6 v6.2.0
+	github.com/neo4j/neo4j-go-driver/v5 v5.28.6
+	github.com/neo4j/neo4j-go-driver/v6 v6.4.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.43.0
 	github.com/testcontainers/testcontainers-go/modules/neo4j v0.43.0
