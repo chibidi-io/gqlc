@@ -2,17 +2,21 @@
 
 // A pin on a defect in both neo4j driver majors, not on gqlc (bd gqlc-xeyks,
 // ADR 0048). When the server refuses a request at decode — Request.Invalid,
-// for instance a time.Time sent with a zone id it does not know — the NEXT
-// query on that pooled connection fails client-side with `invalid state 4`,
-// and the one after it succeeds. Measured on v5.28.4 and v6.2.0 against the
-// pinned image, identically for every session shape gqlc emits.
+// for instance a point with a coordinate reference system it does not know —
+// the NEXT query on that pooled connection fails client-side with
+// `invalid state 4`, and the one after it succeeds. Measured on v5.28.4 and
+// v6.2.0 against the pinned image, identically for every session shape gqlc
+// emits, and again on v5.28.6 and v6.4.0 on 2026-12-07 (bd gqlc-nrwzn).
 //
 // The rows assert the defect is still there. When a driver release fixes it
 // they go red, and ADR 0048's caveat is the thing to delete.
 //
-// The refusal is provoked through a raw session, because gqlc's own binds no
-// longer send a zone id the server refuses (bd gqlc-m3ax). The query that
-// fails is a generated one. MaxConnectionPoolSize is 1 so the failing query
+// The refusal is provoked through a raw session, with a Point2D whose SRID is
+// 0, which the server refuses at decode. The earlier provocation, a time.Time
+// in time.FixedZone("CEST", 2h), stopped being refused at v6.4.0: that release
+// sends an offset for any zone id it cannot load (bd gqlc-nrwzn). Neither
+// driver checks an SRID before sending it. The query that fails is a
+// generated one. MaxConnectionPoolSize is 1 so the failing query
 // is handed the poisoned connection on every run, not only when the pool
 // happens to pick it.
 //
@@ -27,21 +31,25 @@ package fixtures_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	neo4jv5 "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	cfgv5 "github.com/neo4j/neo4j-go-driver/v5/neo4j/config"
+	dbtypev5 "github.com/neo4j/neo4j-go-driver/v5/neo4j/dbtype"
 	neo4jv6 "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 	cfgv6 "github.com/neo4j/neo4j-go-driver/v6/neo4j/config"
+	dbtypev6 "github.com/neo4j/neo4j-go-driver/v6/neo4j/dbtype"
 	"github.com/stretchr/testify/require"
 
 	ntlv5 "github.com/chibidi-io/gqlc/test/data/codegen/valid/nullable_timestamp_list_element/golden/neo4j-go-v5"
 	ntlv6 "github.com/chibidi-io/gqlc/test/data/codegen/valid/nullable_timestamp_list_element/golden/neo4j-go-v6"
 )
 
-// refusedZoneParam is a parameter the server refuses with Request.Invalid:
-// the driver sends the zone as the id "CEST", which is no zone id.
-var refusedZoneParam = map[string]any{"t": time.Date(2024, 2, 29, 21, 30, 0, 0, time.FixedZone("CEST", 2*3600))}
+// The server refuses SRID 0 with Request.Invalid: "Illegal value for field
+// "crs"". Each major has its own Point2D type.
+var (
+	refusedPointParamV5 = map[string]any{"p": dbtypev5.Point2D{X: 1, Y: 2, SpatialRefId: 0}}
+	refusedPointParamV6 = map[string]any{"p": dbtypev6.Point2D{X: 1, Y: 2, SpatialRefId: 0}}
+)
 
 // poisonedConnectionArm is one major's view: refuse sends the refused
 // request through a raw session, and next runs a generated query.
@@ -53,7 +61,7 @@ type poisonedConnectionArm struct {
 func runRefusalPoisonsNextQueryRows(ctx context.Context, t *testing.T, arm poisonedConnectionArm) {
 	t.Helper()
 	err := arm.refuse(ctx)
-	require.ErrorContains(t, err, "Neo.ClientError.Request.Invalid", "the premise: the server refuses the zone id")
+	require.ErrorContains(t, err, "Neo.ClientError.Request.Invalid", "the premise: the server refuses SRID 0")
 
 	err = arm.next(ctx)
 	require.ErrorContains(t, err, "invalid state 4",
@@ -69,7 +77,7 @@ func runRefusalPoisonsNextQueryRows(ctx context.Context, t *testing.T, arm poiso
 func runLivenessCheckMitigatesRows(ctx context.Context, t *testing.T, arm poisonedConnectionArm) {
 	t.Helper()
 	err := arm.refuse(ctx)
-	require.ErrorContains(t, err, "Neo.ClientError.Request.Invalid", "the premise: the server refuses the zone id")
+	require.ErrorContains(t, err, "Neo.ClientError.Request.Invalid", "the premise: the server refuses SRID 0")
 
 	require.NoError(t, arm.next(ctx),
 		"with a liveness check on every borrow the query after a refusal must succeed, as ADR 0048 tells callers")
@@ -93,7 +101,7 @@ func openPoisonedConnectionArmV5(ctx context.Context, t *testing.T, boltURI stri
 	q := ntlv5.New(driver)
 	return poisonedConnectionArm{
 		refuse: func(ctx context.Context) error {
-			_, err := neo4jv5.ExecuteQuery(ctx, driver, "RETURN $t AS t", refusedZoneParam, neo4jv5.EagerResultTransformer)
+			_, err := neo4jv5.ExecuteQuery(ctx, driver, "RETURN $p AS p", refusedPointParamV5, neo4jv5.EagerResultTransformer)
 			return err
 		},
 		next: func(ctx context.Context) error {
@@ -121,7 +129,7 @@ func openPoisonedConnectionArmV6(ctx context.Context, t *testing.T, boltURI stri
 	q := ntlv6.New(driver)
 	return poisonedConnectionArm{
 		refuse: func(ctx context.Context) error {
-			_, err := neo4jv6.ExecuteQuery(ctx, driver, "RETURN $t AS t", refusedZoneParam, neo4jv6.EagerResultTransformer)
+			_, err := neo4jv6.ExecuteQuery(ctx, driver, "RETURN $p AS p", refusedPointParamV6, neo4jv6.EagerResultTransformer)
 			return err
 		},
 		next: func(ctx context.Context) error {
