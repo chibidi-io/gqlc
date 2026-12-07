@@ -37,6 +37,42 @@ and the statements inside a transaction that did begin succeed (re-measured
 in the middle of a transaction. Wherever it does surface, it is the first
 message on a borrowed connection, before anything reached the server.
 
+### Re-measured on v5.28.6 and v6.4.0 (2026-12-07, bead `gqlc-nrwzn`)
+
+The defect is still there on both, against the same pinned image. Each row
+below ran ten times with `MaxConnectionPoolSize` 1, through `ExecuteQuery`:
+the refused request, then `RETURN 1` twice. Every run of a row gave the same
+result.
+
+| refused request | refusal | v5.28.6 next / after | v6.4.0 next / after |
+|---|---|---|---|
+| `Point2D` with SRID 0 | `Request.Invalid` | `invalid state 4` / ok | `invalid state 4` / ok |
+| `time.Time` in zone `posixrules` or `right/UTC` (both load on the probe host) | `Request.Invalid` | `invalid state 4` / ok | `invalid state 4` / ok |
+| `Date` in year 2,000,000,000 | `Statement.ArgumentError` | `invalid state 4` / ok | `invalid state 4` / ok |
+| `Duration` that overflows | `Statement.ArgumentError` | `invalid state 4` / ok | `invalid state 4` / ok |
+| `time.Time` in `time.FixedZone("CEST", 2h)` | v5: `Request.Invalid`; v6: **none** | `invalid state 4` / ok | ok / ok |
+
+With `ConnectionLivenessCheckTimeout = 0` every row's next query was ok, on
+both majors.
+
+The last row is why the gate below changed provocation. v6.4.0 (driver PRs
+#716 and #705, read off the 6.x changelog and the v6.2.0/v6.4.0 source of
+`internal/bolt/outgoing.go` and the new `internal/timezone`) sends a
+`time.Time` by its offset whenever its zone name fails `time.LoadLocation`
+on the client, or gives another offset at that instant. Before, it sent the
+name whenever the name was not `"Offset"`. So `"CEST"` now goes as `+02:00`
+and the server has nothing to refuse. A zone the client can load and the
+server cannot, such as `posixrules`, is still sent by name and still refused.
+v6.4.0 also added a read-ahead that discards a pooled connection the peer
+closed while idle (driver PR #713). That does not catch this defect: with a
+gap of 0, 100ms or 1s between the SRID-0 refusal and the next query, five
+runs each, the next query still failed with `invalid state 4` on v6.4.0.
+
+The two `Statement.ArgumentError` rows widen the trigger past
+`Request.Invalid`: a value the server decodes and then refuses as out of
+range poisons the connection the same way. The trace in the next section was
+taken only for `Request.Invalid`.
+
 ## Cause, read off a bolt trace and the v5.28.4 source
 
 1. The client pipelines RUN and PULL, and the server sends three FAILUREs
@@ -97,7 +133,7 @@ no longer send a zone id the server refuses, apart from names its census found
 refused and unseeded (`posixrules`, `posix/*`, `right/*`), which fail loudly
 anyway. Bead `gqlc-nvb4` covers `time.Time` inside ANY-carried parameters. So
 the defect reaches a gqlc user only after some other request the server
-refuses at decode.
+refuses at decode, or refuses as an out-of-range argument (re-measured above).
 
 The fix belongs in the driver. An upstream report is drafted in the bead's
 notes and has not been filed.
@@ -106,7 +142,9 @@ notes and has not been filed.
 
 The rows in `test/data/codegen/live_neo4j_refusal_poisons_next_query_test.go`
 pin the defect on both majors. They provoke a refusal through a raw session,
-then require the next generated query to fail with `invalid state 4` and the
+a `Point2D` with SRID 0 since bead `gqlc-nrwzn` (before that, a `time.Time`
+in `time.FixedZone("CEST", 2h)`, which v6.4.0 no longer sends by name), then
+require the next generated query to fail with `invalid state 4` and the
 one after it to succeed. An allow-pin beside them opens the same arm with
 `ConnectionLivenessCheckTimeout = 0` and requires the next generated query to
 succeed, so the mitigation this ADR names is held by a test, not only
