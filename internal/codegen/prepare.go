@@ -1245,6 +1245,16 @@ func deriveRowFields(p *Query, entities []Entity, entityIndex map[entityLookupKe
 			//gqlc:unreachable row-field-alias
 			return fmt.Errorf("%w: query %q column %d %q is neither a bare identifier nor a property access — add an explicit AS alias", ErrAliasRequired, q.Name, ci, col.Name)
 		}
+		// The Row twin of deriveParamFields' arity-conditional refusal:
+		// an alias of nothing but underscores mangles to the empty string
+		// and _1 to a digit-leading one. A one-column query yields the bare
+		// typed value and spells no Row field, so `RETURN x AS _` stays
+		// served; two or more columns spelled a nameless field that go/format
+		// refused as ErrFormatFailure (gqlc-jjot2.60, found by FuzzGenerate).
+		if !goFieldName(field) && len(q.Validated.Columns) > 1 {
+			return fmt.Errorf("%w: query %q column %d %q mangles to %q, which is not a Go field name, and a query projecting %d columns spells one per column; rename it",
+				ErrOutOfC6Scope, q.Name, ci, col.Name, field, len(q.Validated.Columns))
+		}
 		if first, dup := seenRow[field]; dup {
 			return fmt.Errorf("%w: query %q columns %d (%q) and %d (%q) both derive to %q — add an explicit AS alias to disambiguate", ErrRowFieldCollision, q.Name, first, q.Validated.Columns[first].Name, ci, col.Name, field)
 		}

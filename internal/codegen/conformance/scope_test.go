@@ -399,6 +399,41 @@ func TestBlankParameterReachesOnlyTheSingleParameterForm(t *testing.T) {
 	}
 }
 
+// TestBlankColumnReachesOnlyTheSingleColumnForm is the Row twin of the
+// test above. A column aliased to a name with no Go field spelling is
+// served where the emission spells no Row field — one column, returned as
+// the bare typed value — and refused with ErrOutOfC6Scope naming the
+// column where it spells one per column. Before gqlc-jjot2.60 (found by
+// FuzzGenerate) the multi-column form emitted a nameless Row field and
+// every backend reached ErrFormatFailure.
+func TestBlankColumnReachesOnlyTheSingleColumnForm(t *testing.T) {
+	const schemaText = "CREATE PROPERTY GRAPH TYPE G AS { (:Person { age :: INT64 NOT NULL }) }"
+	for _, alias := range []string{"_", "__", "_1"} {
+		for _, card := range []string{"one", "many"} {
+			single := fmt.Sprintf("// name: Q :%s\nMATCH (p:Person) RETURN p.age AS %s\n", card, alias)
+			multi := fmt.Sprintf("// name: Q :%s\nMATCH (p:Person) RETURN p.age AS %s, p.age AS age\n", card, alias)
+			for _, key := range fuzzRegistry.Keys() {
+				t.Run(key+"/"+card+"/"+alias, func(t *testing.T) {
+					newGen, _ := fuzzRegistry.Lookup(key)
+
+					in, ok := fuzzFrontEnd(textInput(schemaText, single))
+					require.True(t, ok, "the front end refuses the one-column query")
+					_, err := newGen("p").Generate(in)
+					require.NoError(t, err, "the one-column form spells no Row field, so AS %s has to stay served", alias)
+
+					in, ok = fuzzFrontEnd(textInput(schemaText, multi))
+					require.True(t, ok, "the front end refuses the two-column query")
+					_, err = newGen("p").Generate(in)
+					require.ErrorIs(t, err, codegen.ErrOutOfC6Scope,
+						"the two-column form does not refuse AS %s as out of scope; ErrFormatFailure here means the refusal moved back to gofmt", alias)
+					require.Contains(t, err.Error(), strconv.Quote(alias),
+						"the refusal does not name the column the author has to rename")
+				})
+			}
+		}
+	}
+}
+
 // probeParamPrefix is prepended to every parameter every probe query
 // binds when the emission is perturbed. A common prefix cannot make two
 // parameter names that differed collide under the §4.2 mangle, so the

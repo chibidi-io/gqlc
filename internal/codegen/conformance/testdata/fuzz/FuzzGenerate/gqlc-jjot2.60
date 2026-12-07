@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\x01CREATE PROPERTY GRAPH TYPE ScalarExpressionColumns AS {\n    (:Person {\n        id :: INT64 NOT NULL\n    })\n}\n\x00// name: OneOfEach1calar :one\nRETURN true AS b________, 1.5 AS f, 'x' AS _\n\n")
