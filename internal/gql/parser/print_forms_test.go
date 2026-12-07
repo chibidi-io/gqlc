@@ -93,6 +93,10 @@ var printForms = []string{
 	"RETURN CARDINALITY(TABLE t)",
 	"RETURN (TABLE t) IS NULL",
 	"RETURN (GRAPH g) IS NULL",
+	// A variable named GRAPH or TABLE before a solidus, and one a bare form
+	// takes, which parentheses would break (bd gqlc-jjot2.61).
+	"RETURN (GRAPH) / x, (graph) / y, (TABLE) / x / z, a / (Table) / b",
+	"RETURN TABLE :t, GRAPH IS NULL, -GRAPH / x",
 	"MATCH (a), (b) RETURN ALL_DIFFERENT(a, b), SAME(a, b), PROPERTY_EXISTS(a, p), a IS DIRECTED, a IS NOT LABELED KNOWS, a IS SOURCE OF b, a IS NOT DESTINATION OF b, a :Person",
 	"MATCH ALL (a) RETURN 1",
 	"MATCH ALL SHORTEST (a) RETURN 1",

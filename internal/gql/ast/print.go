@@ -133,6 +133,26 @@ func needsParens(v ValueExpression) bool {
 	return postfixForm(v)
 }
 
+// referenceKeywordVariable reports whether v is a variable spelled GRAPH or
+// TABLE as a bare word. Both are non-reserved, and the parser takes either as
+// the keyword of a reference value expression when a solidus and a name
+// follow, so a variable graph divided by x printed as GRAPH / x re-parses as
+// GRAPH over the catalog path /x. The parser's rule is that the variable is
+// written (graph) / x (internal/gql/parser referenceOperandAt). Only before a
+// solidus: the same parentheses elsewhere can break a form that takes the
+// bare variable, as (TABLE) :t does. bd gqlc-jjot2.61, found by
+// FuzzPrintRoundTrip.
+func referenceKeywordVariable(v ValueExpression) bool {
+	ref, ok := v.(*BindingVariableReference)
+	if !ok || ref.Variable == nil {
+		return false
+	}
+	if id := ref.Variable; id.Form == RegularIdentifier || id.Form == ExtendedIdentifier {
+		return strings.EqualFold(id.Name, "GRAPH") || strings.EqualFold(id.Name, "TABLE")
+	}
+	return false
+}
+
 func (n *Identifier) printTo(p *printer) { p.identifier(n) }
 
 func (n *UnsignedInteger) printTo(p *printer) { p.token(n.Text) }
@@ -148,7 +168,11 @@ func (n *Implies) printTo(p *printer) {
 func (n *GeneralParameterReference) printTo(p *printer) { p.parameter("$", n.Name) }
 
 func (n *BinaryExpression) printTo(p *printer) {
-	p.operand(n.Left)
+	if n.Operator == "/" && referenceKeywordVariable(n.Left) {
+		p.parens(n.Left)
+	} else {
+		p.operand(n.Left)
+	}
 	p.kw(n.Operator)
 	p.operand(n.Right)
 }
